@@ -14,6 +14,7 @@
     "db:migrate": "node scripts/set-prisma-provider.mjs && prisma migrate deploy",
     "db:generate": "node scripts/set-prisma-provider.mjs && prisma generate",
     "widget:build": "node widget/build.mjs",
+    "widget:pack": "npm run widget:build && node widget/pack.mjs && npm pack ./build/reader --pack-destination ./build",
     "widget:author": "tsx widget/author.ts",
     "predev": "npm run widget:build",
     "prebuild": "npm run widget:build"

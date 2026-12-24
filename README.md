@@ -21,6 +21,12 @@ For a self-hosted installation, save [modern-quiz.js](https://xjtlumedia.github.
 
 Include the script once per page. Use a unique quiz ID for each article on a site. See [integration notes](docs/publishing.md) for Markdown sites, Astro, React, Next.js, themes, storage and troubleshooting.
 
+**Using a bundler?** Install the browser-only package from the GitHub release, then add `import 'modernblog-quiz'` to your client entry point. This package registers the same element. Omit the separate script tag.
+
+```sh
+npm install https://github.com/XJTLUmedia/Modernblog/releases/download/widget-v1.0.1/modernblog-quiz-1.0.1.tgz
+```
+
 ## What readers get
 
 - Each question has one correct answer and an immediate explanation. **Find in article** highlights the supporting paragraph. The quotation is always available in the feedback.
@@ -43,6 +49,8 @@ npm run widget:build
 ```
 
 Serve `public/learn/` over HTTP. For local preview you can run `python -m http.server 8080 --bind 127.0.0.1 --directory public/learn` and open [localhost](http://127.0.0.1:8080/).
+
+Run `npm run widget:pack` to build the installable tarball in `build/`. Its contents are the reader, type declaration, package metadata, README and license. No application dependencies or installation hooks are included.
 
 The original [Next.js blog and MCP server](docs/blog-platform.md) remain available. Existing posts keep their reflection prompts. New posts can accept the editor's approved quiz JSON.
 

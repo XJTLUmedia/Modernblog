@@ -10,6 +10,8 @@ For React or Next.js, load the reader in the browser once. Render the custom ele
 
 ## Reader options
 
+If you install the release tarball, import `modernblog-quiz` once from a browser-only entry point. In a server-rendered app, use a dynamic import inside a client lifecycle hook. The package uses browser globals when it registers the element. Keep the custom element and omit the external script when using a bundler.
+
 | Input | Effect |
 | --- | --- |
 | `src` | HTTP(S) URL for a quiz up to 512 KiB. Requests omit credentials. Cross-origin URLs need a CORS response that permits the page. |

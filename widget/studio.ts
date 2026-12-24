@@ -409,7 +409,7 @@ function draw() {
 }
 async function openStudio() {
   if (new URLSearchParams(location.search).get('tutorial') === 'cache') {
-    root.textContent = 'Opening the caching tutorial…'
+    render(html`<p role="status">Opening the caching tutorial…</p>`, root)
     try {
       const [source, questions] = await Promise.all(
         ['cache.md', 'cache.json'].map(async (file) => {

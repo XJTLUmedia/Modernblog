@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "id": "modernblog-cache-guide",
+  "title": "Quick check",
+  "questions": [
+    {
+      "id": "fresh",
+      "prompt": "A browser stored a fresh response 30 seconds ago. With max-age=60, can it reuse it now?",
+      "choices": [
+        "Only after checking with the server",
+        "Yes, for a normal request",
+        "No, it must download a new copy"
+      ],
+      "answer": 1,
+      "explanation": "With an initial age of zero, 30 seconds is still inside the 60-second freshness window.",
+      "quote": "A response with max-age=60 is fresh while its age is under 60 seconds."
+    },
+    {
+      "id": "revalidate",
+      "prompt": "Which directive allows storage but requires validation before reuse?",
+      "choices": [
+        "no-cache",
+        "no-store",
+        "max-age=3600"
+      ],
+      "answer": 0,
+      "explanation": "The name is easy to misread. The cache may keep the response, but must check before using it again.",
+      "quote": "With no-cache, the browser may keep a copy but must validate it before reuse."
+    },
+    {
+      "id": "status",
+      "prompt": "When the stored version still matches, what can the server send instead of the full response?",
+      "choices": [
+        "201 Created",
+        "404 Not Found",
+        "304 Not Modified"
+      ],
+      "answer": 2,
+      "explanation": "The browser can reuse the saved body after a successful validation. That saves bandwidth on the response.",
+      "quote": "If the version still matches, the server can reply with 304 Not Modified and no body."
+    }
+  ]
+}

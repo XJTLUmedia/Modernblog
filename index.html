@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ModernBlog · Add a quiz to any article</title>
+  <meta name="description" content="Build short quizzes for technical articles. Readers get instant corrections, links to the passage and spaced review in their browser. One script, no reader account.">
+  <meta property="og:title" content="ModernBlog · Turn a tutorial into a quiz">
+  <meta property="og:description" content="Try three questions about HTTP caching, then build your own quiz from Markdown.">
+  <meta property="og:image" content="https://xjtlumedia.github.io/Modernblog/preview.png">
+  <link rel="icon" href="mark.svg"><link rel="stylesheet" href="site.css">
+  <script defer src="modern-quiz.js"></script>
+</head>
+<body>
+  <nav aria-label="Main"><a class="brand" href="./index.html"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
+    <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog"><span>Star on </span>GitHub ↗</a>
+    <a class="action" href="studio.html">Build a quiz <span aria-hidden="true">→</span></a>
+  </nav>
+  <main>
+    <section class="intro">
+      <h1>Help readers<br><em>remember.</em></h1>
+      <div><p>Embed a short quiz in any technical post. Every answer takes readers back to the passage that explains it.</p>
+        <a class="textlink" href="#install">How to embed it ↓</a></div>
+    </section>
+    <article class="spread" aria-labelledby="lesson">
+      <div class="paper">
+        <div class="eyebrow"><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
+        <h2 id="lesson">How HTTP caching works</h2>
+        <p>When you revisit a page, the browser can often skip a download. The <code>Cache-Control</code> header tells it when that’s safe.</p>
+        <h3>Freshness</h3>
+        <p>A response with <code>max-age=60</code> is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.</p>
+        <h3>Storage and validation</h3>
+        <p>With <code>no-cache</code>, the browser may keep a copy but must validate it before reuse. By contrast, <code>no-store</code> tells the cache to avoid storing the response.</p>
+        <p>The browser can send an identifier called an <code>ETag</code> back in an <code>If-None-Match</code> header. If the version still matches, the server can reply with <code>304 Not Modified</code> and no body.</p>
+        <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching">Further reading on MDN ↗</a>
+      </div>
+      <div class="demo">
+        <modern-quiz theme="light" src="cache.json"></modern-quiz>
+        <noscript>Enable JavaScript for the three practice questions.</noscript>
+        <small>Progress stays in this browser. No sign-in or API key.</small>
+        <small><a class="textlink" href="studio.html?tutorial=cache">Edit this quiz →</a></small>
+      </div>
+    </article>
+    <section class="install" id="install">
+      <div><p class="eyebrow">For publishers</p><h2>Keep your site.<br>Add the quiz.</h2>
+        <p>Use the editor to write questions or import AI drafts. Check the quotes, approve the answers and copy the HTML into your post.</p>
+        <a class="action" href="studio.html">Open the editor →</a></div>
+      <div class="code">
+        <h3>Prefer self-hosting?</h3>
+        <p>Save the script and your exported JSON next to the article. Paste these two lines after the text.</p>
+        <pre><code>&lt;script defer src="modern-quiz.js"&gt;&lt;/script&gt;
+&lt;modern-quiz src="quiz.json"&gt;&lt;/modern-quiz&gt;</code></pre>
+        <a href="modern-quiz.js" download>Download the script ↓</a>
+        <a href="https://github.com/XJTLUmedia/Modernblog#installation">Integration guide ↗</a>
+      </div>
+    </section>
+  </main>
+  <footer>ModernBlog · MIT <a href="licenses.txt">Licenses</a><a href="https://github.com/XJTLUmedia/Modernblog/issues/new">Share feedback ↗</a></footer>
+</body></html>

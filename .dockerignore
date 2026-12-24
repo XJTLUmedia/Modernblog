@@ -23,6 +23,10 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+.dev.vars
+.open-next
+.wrangler
+db_dump.txt
 
 # Tests / local artifacts
 test

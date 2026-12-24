@@ -1,0 +1,430 @@
+import { html, render, nothing } from 'lit'
+import { keyed } from 'lit/directives/keyed.js'
+import { live } from 'lit/directives/live.js'
+import { checkSources, draftPrompt, passages } from './markdown'
+import { embed, parseQuiz, type Question, type Quiz } from './model'
+
+const root = document.querySelector<HTMLElement>('#editor')!
+// crypto.randomUUID is unavailable on some HTTP intranets.
+const freshId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('')
+const fresh = (): Question => ({
+  id: 'q-' + freshId(),
+  prompt: '',
+  choices: ['', '', ''],
+  answer: -1,
+  quote: '',
+  explanation: '',
+})
+let quiz: Quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
+let article = ''
+let paragraphs: string[] = []
+let articleError = ''
+let prompt = ''
+let pasted = ''
+let selected = 0
+let approved = false
+let hosted = true
+let message = ''
+let timeout: number
+const value = (e: Event) => (e.currentTarget as HTMLInputElement).value
+function notify(text: string) {
+  message = text
+  clearTimeout(timeout)
+  timeout = window.setTimeout(() => {
+    message = ''
+    draw()
+  }, 5000)
+  draw()
+}
+function changed() {
+  approved = false
+  draw()
+}
+function select(index: number) {
+  selected = index
+  draw()
+  root.querySelector<HTMLInputElement>('#prompt')?.focus()
+}
+
+function updateArticle(text: string) {
+  article = text
+  paragraphs = []
+  articleError = ''
+  prompt = ''
+  try {
+    paragraphs = passages(article)
+    if (paragraphs.length) prompt = draftPrompt(paragraphs)
+  } catch (e) {
+    articleError = (e as Error).message
+  }
+  changed()
+}
+function loadDraft() {
+  try {
+    const raw = JSON.parse(
+      pasted
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, ''),
+    )
+    const next = parseQuiz(JSON.stringify(raw?.draft ?? raw))
+    if (
+      quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean)) &&
+      !confirm('Replace the questions currently in this editor?')
+    )
+      return
+    quiz = next
+    selected = 0
+    pasted = ''
+    changed()
+    notify('Draft loaded. Review the questions and sources below.')
+  } catch (e) {
+    notify((e as Error).message)
+  }
+}
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    notify('Copied to clipboard.')
+  } catch {
+    notify('Clipboard unavailable. Select the text and copy it manually.')
+  }
+}
+function save(text: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  link.download = 'quiz.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
+
+function draw() {
+  const q = quiz.questions[selected]
+  let checked: Quiz | undefined
+  let error = ''
+  try {
+    if (!paragraphs.length)
+      throw new Error(articleError || 'Start with a paragraph of at least 10 characters.')
+    for (const [i, item] of quiz.questions.entries()) {
+      if (
+        !item.prompt.trim() ||
+        !item.explanation.trim() ||
+        item.choices.some((s) => !s.trim()) ||
+        !item.quote.trim() ||
+        item.answer < 0
+      )
+        throw new Error(
+          'Complete question ' + (i + 1) + ', including a correct choice, explanation and quote.',
+        )
+    }
+    checked = checkSources(parseQuiz(JSON.stringify(quiz)), paragraphs)
+  } catch (e) {
+    error = (e as Error).message
+  }
+  const json = checked ? JSON.stringify(checked, null, 2) : ''
+  const script = hosted ? 'https://xjtlumedia.github.io/Modernblog/modern-quiz.js' : './modern-quiz.js'
+  const snippet = approved && checked ? embed(checked, script) : ''
+  render(
+    html`
+      <div class="layout">
+        <div>
+          <section class="panel">
+            <h2>1. Add your article</h2>
+            <label for="article">Markdown or plain text</label>
+            <textarea
+              id="article"
+              rows="6"
+              placeholder="Paste the article as it appears on your site…"
+              .value=${live(article)}
+              @input=${(e: Event) => updateArticle(value(e))}
+            ></textarea>
+            <small
+              >${articleError || paragraphs.length + ' source paragraphs · Markdown formatting is removed.'}</small
+            >
+            <details>
+              <summary>Draft with AI or import a quiz</summary>
+              <p>
+                Copy a prompt into your preferred AI tool, then paste its JSON reply below. Only share text
+                you can disclose to that provider. You can also paste an exported quiz to revise it.
+              </p>
+              ${
+                prompt
+                  ? html`<label for="ai">Prompt with article text</label>
+                      <textarea readonly id="ai" class="mono" rows="3" .value=${prompt}></textarea>
+                      <div class="row"><button @click=${() => copy(prompt)}>Copy prompt</button></div>`
+                  : html`<p class="notice">Add the article to create a prompt.</p>`
+              }
+              <label for="json">Quiz JSON</label>
+              <textarea
+                id="json"
+                class="mono"
+                rows="4"
+                .value=${live(pasted)}
+                @input=${(e: Event) => {
+                  pasted = value(e)
+                }}
+              ></textarea>
+              <div class="row"><button @click=${loadDraft}>Import for review</button></div>
+            </details>
+          </section>
+          <section class="panel">
+            <h2>2. Edit questions</h2>
+            <label for="title">Quiz title</label>
+            <input
+              id="title"
+              maxlength="120"
+              .value=${live(quiz.title)}
+              @input=${(e: Event) => {
+                quiz.title = value(e)
+                changed()
+              }}
+            />
+            <div class="row">
+              ${quiz.questions.map(
+                (_, i) =>
+                  html`<button
+                    class=${i === selected ? 'action' : ''}
+                    aria-label=${'Question ' + (i + 1)}
+                    aria-pressed=${i === selected}
+                    @click=${() => select(i)}
+                  >
+                    ${i + 1}
+                  </button>`,
+              )}
+              ${
+                quiz.questions.length < 25
+                  ? html`<button
+                      @click=${() => {
+                        quiz.questions.push(fresh())
+                        approved = false
+                        select(quiz.questions.length - 1)
+                      }}
+                    >
+                      + Question
+                    </button>`
+                  : nothing
+              }
+            </div>
+            ${keyed(
+              q.id,
+              html`
+                <label for="passage">Source paragraph</label>
+                <select
+                  id="passage"
+                  @change=${(e: Event) => {
+                    if (value(e) !== '') q.quote = paragraphs[Number(value(e))].slice(0, 800)
+                    ;(e.currentTarget as HTMLSelectElement).selectedIndex = 0
+                    changed()
+                  }}
+                >
+                  <option value="">Choose a paragraph to quote…</option>
+                  ${paragraphs.map((p, i) => html`<option value=${i}>${i + 1}. ${p.slice(0, 120)}</option>`)}
+                </select>
+                <label for="quote">Supporting quote <span>· use the exact wording</span></label>
+                <textarea
+                  id="quote"
+                  rows="3"
+                  maxlength="800"
+                  .value=${live(q.quote)}
+                  @input=${(e: Event) => {
+                    q.quote = value(e)
+                    changed()
+                  }}
+                ></textarea>
+                <label for="prompt">Question ${selected + 1}</label>
+                <textarea
+                  id="prompt"
+                  rows="2"
+                  maxlength="500"
+                  .value=${live(q.prompt)}
+                  @input=${(e: Event) => {
+                    q.prompt = value(e)
+                    changed()
+                  }}
+                ></textarea>
+                <div class="label">Choices <span>· select the correct answer</span></div>
+                ${q.choices.map(
+                  (choice, i) =>
+                    html`<div class="options">
+                      <input
+                        type="radio"
+                        name="answer"
+                        aria-label=${'Mark choice ' + (i + 1) + ' correct'}
+                        .checked=${live(q.answer === i)}
+                        @change=${() => {
+                          q.answer = i
+                          changed()
+                        }}
+                      />
+                      <input
+                        maxlength="320"
+                        aria-label=${'Choice ' + (i + 1)}
+                        placeholder=${'Choice ' + (i + 1)}
+                        .value=${live(choice)}
+                        @input=${(e: Event) => {
+                          q.choices[i] = value(e)
+                          changed()
+                        }}
+                      />
+                      ${
+                        q.choices.length > 2
+                          ? html`<button
+                              aria-label=${'Remove choice ' + (i + 1)}
+                              @click=${() => {
+                                q.choices.splice(i, 1)
+                                if (q.answer === i) q.answer = -1
+                                else if (q.answer > i) q.answer--
+                                changed()
+                              }}
+                            >
+                              ×
+                            </button>`
+                          : nothing
+                      }
+                    </div>`,
+                )}
+                ${
+                  q.choices.length < 6
+                    ? html`<button
+                        @click=${() => {
+                          q.choices.push('')
+                          changed()
+                        }}
+                      >
+                        + Choice
+                      </button>`
+                    : nothing
+                }
+                <label for="why">Explain the answer</label>
+                <textarea
+                  id="why"
+                  rows="3"
+                  maxlength="900"
+                  .value=${live(q.explanation)}
+                  @input=${(e: Event) => {
+                    q.explanation = value(e)
+                    changed()
+                  }}
+                ></textarea>
+                ${
+                  quiz.questions.length > 1
+                    ? html`<div class="row">
+                        <button
+                          @click=${() => {
+                            if (!confirm('Remove this question from the draft?')) return
+                            quiz.questions.splice(selected, 1)
+                            approved = false
+                            select(Math.max(0, selected - 1))
+                          }}
+                        >
+                          Remove this question
+                        </button>
+                      </div>`
+                    : nothing
+                }
+              `,
+            )}
+          </section>
+          <section class="panel">
+            <h2>3. Review and export</h2>
+            <label for="slug">Quiz ID <span>· unique on your site, keep it stable for review</span></label>
+            <input
+              id="slug"
+              maxlength="80"
+              .value=${live(quiz.id)}
+              @input=${(e: Event) => {
+                quiz.id = value(e)
+                changed()
+              }}
+            />
+            <small>Letters, numbers, underscores and hyphens. Start with a letter or number.</small>
+            ${
+              error
+                ? html`<p class="notice">${error}</p>`
+                : html` <label class="approve"
+                    ><input
+                      type="checkbox"
+                      .checked=${live(approved)}
+                      @change=${(e: Event) => {
+                        approved = (e.currentTarget as HTMLInputElement).checked
+                        draw()
+                      }}
+                    />
+                    I checked every answer, explanation and quote against the article.</label
+                  >`
+            }
+            ${
+              snippet
+                ? html` <label for="hosting">Script location</label>
+                    <select
+                      id="hosting"
+                      @change=${(e: Event) => {
+                        hosted = value(e) === 'hosted'
+                        draw()
+                      }}
+                    >
+                      <option value="hosted" ?selected=${hosted}>ModernBlog on GitHub Pages</option>
+                      <option value="local" ?selected=${!hosted}>Self-host alongside this page</option>
+                    </select>
+                    <small
+                      >${hosted ? 'The browser loads the script from GitHub Pages.' : html`<a href="modern-quiz.js" download>Download the script</a> and place it beside your article.`}</small
+                    >
+                    <label for="embed">HTML to place after the article</label>
+                    <textarea readonly class="mono" id="embed" rows="5" .value=${snippet}></textarea>
+                    <div class="row">
+                      <button class="action" @click=${() => copy(snippet)}>Copy HTML</button>
+                      <button @click=${() => save(json)}>Download JSON</button>
+                      <button @click=${() => copy(json)}>Copy JSON</button>
+                    </div>
+                    <small
+                      >Includes public answer keys and quotes. For learning only. Keep the script once per
+                      page.</small
+                    >`
+                : nothing
+            }
+          </section>
+        </div>
+        <section class="preview">
+          <h2>Reader preview</h2>
+          ${
+            checked
+              ? html`<modern-quiz ephemeral theme="light" data-quiz=${json}></modern-quiz>`
+              : html`<div class="notice">${error}</div>`
+          }
+          ${
+            paragraphs.length
+              ? html`<details open>
+                  <summary>Source text</summary>
+                  ${paragraphs.map((p) => html`<p>${p}</p>`)}
+                </details>`
+              : nothing
+          }
+        </section>
+      </div>
+      <div role="status" id="status">${message}</div>
+    `,
+    root,
+  )
+}
+async function openStudio() {
+  if (new URLSearchParams(location.search).get('tutorial') === 'cache') {
+    root.textContent = 'Opening the caching tutorial…'
+    try {
+      const [source, questions] = await Promise.all(
+        ['cache.md', 'cache.json'].map(async (file) => {
+          const response = await fetch(file, { signal: AbortSignal.timeout(10000) })
+          if (!response.ok) throw new Error()
+          return response.text()
+        }),
+      )
+      quiz = parseQuiz(questions)
+      updateArticle(source)
+      return
+    } catch {
+      notify('Could not load the tutorial. You can still add your own article.')
+    }
+  }
+  draw()
+}
+void openStudio()

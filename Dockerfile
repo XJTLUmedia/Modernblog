@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
+COPY scripts/set-prisma-provider.mjs ./scripts/
 RUN npm ci
 
 # ---- build ----

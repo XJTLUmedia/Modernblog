@@ -1,0 +1,70 @@
+import * as v from 'valibot'
+
+export const normalize = (value: string) => value.replace(/\s+/gu, ' ').trim()
+const text = (limit: number) => v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(limit))
+const id = v.pipe(text(80), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/))
+
+export const questionSchema = v.pipe(
+  v.strictObject({
+    id,
+    prompt: text(500),
+    choices: v.pipe(v.array(text(320)), v.minLength(2), v.maxLength(6)),
+    answer: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    explanation: text(900),
+    quote: v.pipe(text(800), v.minLength(10)),
+  }),
+  v.check((q) => q.answer < q.choices.length, 'Select an answer from the available choices.'),
+  v.check(
+    (q) => new Set(q.choices.map((c) => normalize(c).toLowerCase())).size === q.choices.length,
+    'Choices must be distinct.',
+  ),
+)
+
+const quizSchema = v.pipe(
+  v.strictObject({
+    version: v.literal(1),
+    id,
+    title: text(120),
+    questions: v.pipe(v.array(questionSchema), v.minLength(1), v.maxLength(25)),
+  }),
+  v.check(
+    (q) => new Set(q.questions.map((item) => item.id)).size === q.questions.length,
+    'Question IDs must be distinct.',
+  ),
+)
+
+export type Quiz = v.InferOutput<typeof quizSchema>
+export type Question = Quiz['questions'][number]
+export const sizeLimit = 512 * 1024
+
+export function parseQuiz(input: string): Quiz {
+  if (input.length > sizeLimit || new TextEncoder().encode(input).length > sizeLimit)
+    throw new Error('Quiz exceeds 512 KiB.')
+  let data: unknown
+  try {
+    data = JSON.parse(input)
+  } catch {
+    throw new Error('Expected a JSON quiz file.')
+  }
+  const result = v.safeParse(quizSchema, data, { abortEarly: true })
+  if (result.success) return result.output
+  const issue = result.issues[0]
+  const path = issue.path?.map((x) => String(x.key)).join('.') || 'quiz'
+  // Avoid including arbitrary input in public errors.
+  throw new Error(
+    'Check ' + path + '. ' + (issue.type === 'check' ? issue.message : 'Missing or invalid value.'),
+  )
+}
+
+// Data is embedded only in a quoted HTML attribute. Never parse article content as HTML.
+export function embed(quiz: Quiz, script: string) {
+  const escape = (s: string) =>
+    s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return (
+    '<script defer src="' +
+    escape(script) +
+    '"></script>\n<modern-quiz data-quiz="' +
+    escape(JSON.stringify(quiz)) +
+    '"></modern-quiz>'
+  )
+}

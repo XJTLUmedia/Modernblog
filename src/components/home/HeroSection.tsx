@@ -21,24 +21,19 @@ export function HeroSection() {
                 >
                     <BirthdayGreeting />
                     <h1 className="text-5xl sm:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground">
-                        Modern, AI-Powered Blog
+                        Give readers a chance to remember
                     </h1>
                     <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-                        A next-generation content platform with semantic search, smart summaries, and interactive features.
-                        Built with Next.js 15, TypeScript, and shadcn/ui.
+                        Add a short quiz to a post on any site. Readers can find the original passage, correct a mistake and come back for spaced review.
                     </p>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                        <Link href="/blog">
-                            <Button size="lg" className="gap-2">
-                                Start Exploring
-                                <ArrowRight className="h-5 w-5" />
-                            </Button>
-                        </Link>
-                        <Link href="/admin/dashboard">
-                            <Button variant="outline" size="lg">
-                                Manage Content
-                            </Button>
-                        </Link>
+                        <Button asChild size="lg">
+                            <a href="/learn/index.html">Try the quiz <ArrowRight className="h-5 w-5" /></a>
+                        </Button>
+                        <Button asChild variant="outline" size="lg">
+                            <a href="/learn/studio.html">Build a quiz</a>
+                        </Button>
+                        <Link href="/blog" className="underline underline-offset-4">Read the blog</Link>
                     </div>
                 </motion.div>
             </div>

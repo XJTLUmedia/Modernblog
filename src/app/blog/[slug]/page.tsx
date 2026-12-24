@@ -3,21 +3,20 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { BookOpen, Calendar, Clock, ArrowLeft, Share2, Heart, MessageCircle, ArrowRight, Sparkles, Zap, TrendingUp, Brain, Loader2, Shield } from 'lucide-react'
+import { BookOpen, Calendar, Clock, ArrowLeft, MessageCircle, ArrowRight, Sparkles, Zap, TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { LikeButton } from '@/components/LikeButton'
 import { BookmarkButton } from '@/components/BookmarkButton'
 import { ShareButton } from '@/components/ShareButton'
 import { CommentSection } from '@/components/CommentSection'
 import ReactMarkdown from 'react-markdown'
-import { safeJsonParse } from '@/lib/utils'
+import { PostPractice } from '@/components/PostPractice'
 
 export default function BlogPostPage() {
   const params = useParams()
@@ -46,15 +45,8 @@ export default function BlogPostPage() {
   }, [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [userAnswer, setUserAnswer] = useState('')
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const [isVerifying, setIsVerifying] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const [isBirthday, setIsBirthday] = useState(false)
-  const [showRecall, setShowRecall] = useState(false)
-  const [dynamicQuestions, setDynamicQuestions] = useState<string[]>([])
-  const [isFetchingQuestions, setIsFetchingQuestions] = useState(false)
-
   useEffect(() => {
     const checkAuth = async () => {
       try {
@@ -93,59 +85,6 @@ export default function BlogPostPage() {
 
     fetchPost()
   }, [slug])
-
-  useEffect(() => {
-    if (post && !post.recallQuestions && !isFetchingQuestions) {
-      const fetchQuestions = async () => {
-        setIsFetchingQuestions(true)
-        try {
-          const res = await fetch('/api/ai/recall-questions', {
-            method: 'POST',
-            body: JSON.stringify({ title: post.title, content: post.content })
-          })
-          const data = await res.json()
-          if (data.questions) setDynamicQuestions(data.questions)
-        } catch (e) {
-          console.error('Failed to fetch dynamic questions', e)
-        } finally {
-          setIsFetchingQuestions(false)
-        }
-      }
-      fetchQuestions()
-    } else if (post?.recallQuestions) {
-      try {
-        setDynamicQuestions(safeJsonParse(post.recallQuestions))
-      } catch (e) {
-        setDynamicQuestions([])
-      }
-    }
-  }, [post])
-
-  const handleVerify = async () => {
-    if (!userAnswer.trim()) return
-    setIsVerifying(true)
-    try {
-      const questions = safeJsonParse(post.recallQuestions || '[]')
-      const question = questions[0] || "What is the main takeaway of this post?"
-      const response = await fetch('/api/ai/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          answer: userAnswer,
-          context: post.content
-        })
-      })
-      const data = await response.json()
-      setFeedback(data.feedback)
-      setShowRecall(true)
-    } catch (err) {
-      console.error('Verification failed:', err)
-      setFeedback("Neural link disrupted. Please reconnect.")
-    } finally {
-      setIsVerifying(false)
-    }
-  }
 
   if (loading) {
     return (
@@ -281,132 +220,11 @@ export default function BlogPostPage() {
               </motion.div>
             </div>
 
-            {/* Content Area - MOVED INSIDE RECALL */}
+            <article className="prose prose-xl prose-stone dark:prose-invert max-w-none break-words">
+              <ReactMarkdown>{post.content}</ReactMarkdown>
+            </article>
+            <PostPractice stored={post.recallQuestions} />
           </div>
-
-          {/* Active Recall Challenge - NEW */}
-          {post.content && (
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              className="mb-20"
-            >
-              <Card className="border-4 border-emerald-500/20 rounded-[2.5rem] bg-emerald-500/5 overflow-hidden shadow-2xl relative">
-                <div className="absolute top-0 right-0 p-6 opacity-10">
-                  <Brain className="h-24 w-24 text-emerald-600" />
-                </div>
-                <CardHeader className="p-10 pb-4">
-                  <div className="flex items-center gap-3 mb-2">
-                    <Zap className="h-5 w-5 text-emerald-600" />
-                    <span className="text-sm font-black uppercase tracking-[0.3em] text-emerald-600">Cognitive Retrieval</span>
-                  </div>
-                  <CardTitle className="text-3xl font-black tracking-tight">Active Recall Challenge.</CardTitle>
-                  <CardDescription className="text-lg font-medium text-emerald-900/60 dark:text-emerald-400/60">
-                    Force your brain to retrieve the following data points now to lock them into long-term storage.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-10 pt-0 space-y-8">
-                  <div className="space-y-4">
-                    {isFetchingQuestions ? (
-                      <div className="flex items-center gap-3 p-5 rounded-2xl border-2 border-emerald-500/10 bg-white/40 dark:bg-zinc-900/40 animate-pulse">
-                        <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-                        <span className="font-bold text-emerald-600/60">Pollination AI is tailoring questions...</span>
-                      </div>
-                    ) : (
-                      dynamicQuestions.map((q: string, i: number) => (
-                        <div key={i} className={`flex gap-4 p-5 rounded-2xl border-2 transition-all ${i === 0 ? 'bg-white/80 dark:bg-zinc-900/80 border-emerald-500/30 shadow-lg' : 'bg-white/40 dark:bg-zinc-900/40 border-emerald-500/10 opacity-60'}`}>
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black text-xs">{i + 1}</div>
-                          <p className="font-bold text-lg leading-relaxed">{q}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="space-y-4">
-                    <Label className="text-sm font-black uppercase tracking-widest text-emerald-800/60 ml-2">Your Narrative Retrieval</Label>
-                    <textarea
-                      value={userAnswer}
-                      onChange={(e) => setUserAnswer(e.target.value)}
-                      placeholder="Type your explanation here to encode this data..."
-                      className="w-full min-h-[120px] bg-white/60 dark:bg-zinc-900/60 rounded-[2rem] border-2 border-emerald-500/20 p-8 text-lg focus:border-emerald-500/50 outline-none transition-all resize-none shadow-inner"
-                    />
-                    <div className="flex gap-4">
-                      <Button
-                        onClick={handleVerify}
-                        disabled={isVerifying || !userAnswer.trim()}
-                        className="flex-1 h-14 bg-emerald-600 hover:bg-emerald-700 font-black text-xs uppercase tracking-[0.2em] rounded-2xl transition-all shadow-xl shadow-emerald-500/20"
-                      >
-                        {isVerifying ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Synchronize via AI'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setShowRecall(!showRecall)
-                        }}
-                        className="h-14 px-8 border-2 border-emerald-500/20 bg-white/50 hover:bg-emerald-50 font-black text-xs uppercase tracking-[0.2em] rounded-2xl transition-all"
-                      >
-                        {showRecall ? 'Secure & Hide' : 'Reveal Insights'}
-                      </Button>
-                    </div>
-
-                    <AnimatePresence>
-                      {showRecall && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 10 }}
-                          className="p-8 bg-emerald-500/10 border-2 border-emerald-500/20 rounded-[2rem] relative overflow-hidden group space-y-8"
-                        >
-                          <div className="flex items-center gap-3 mb-4 text-emerald-700 dark:text-emerald-400 border-b border-emerald-500/10 pb-4">
-                            <Sparkles className="h-5 w-5" />
-                            <span className="font-black uppercase tracking-widest text-sm">Neural Feedback Loop</span>
-                          </div>
-
-                          {feedback && (
-                            <div className="text-lg font-medium text-emerald-900 dark:text-emerald-300 leading-relaxed italic prose-emerald dark:prose-invert max-w-none mb-8">
-                              <ReactMarkdown>{feedback}</ReactMarkdown>
-                            </div>
-                          )}
-
-                          <Separator className="bg-emerald-500/10" />
-
-                          <motion.article
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="prose prose-xl prose-stone dark:prose-invert max-w-none 
-                              prose-headings:font-black prose-headings:tracking-tight 
-                              prose-p:leading-[1.8] prose-p:text-foreground/80
-                              prose-blockquote:border-primary prose-blockquote:bg-primary/5 
-                              prose-blockquote:rounded-2xl prose-blockquote:p-8 prose-blockquote:not-italic
-                              prose-strong:text-foreground prose-a:text-primary prose-a:font-black prose-a:no-underline hover:prose-a:underline"
-                          >
-                            <div className="flex items-center gap-2 mb-10 text-[10px] font-black text-primary uppercase tracking-[0.4em] opacity-50">
-                              <Zap className="h-3 w-3 fill-primary" /> Transmission Decrypted & Synchronized
-                            </div>
-                            {post.content ? (
-                              <ReactMarkdown>{post.content}</ReactMarkdown>
-                            ) : (
-                              <div className="text-center py-20 bg-muted/10 rounded-3xl border-2 border-dashed border-muted">
-                                <p className="text-muted-foreground italic font-black">Manuscript in progress...</p>
-                              </div>
-                            )}
-                          </motion.article>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-
-                  <div className="pt-6 border-t border-emerald-500/10">
-                    <p className="text-sm font-bold text-emerald-600/60 italic flex items-center gap-2">
-                      <Sparkles className="h-4 w-4" />
-                      Pro-tip: Focus on structural logic rather than exact phrasing.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          )}
 
           <Separator className="my-16" />
 

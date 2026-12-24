@@ -19,6 +19,12 @@ node_modules
 
 # production
 /build
+/public/learn/
+.dev.vars
+.wrangler/
+.open-next/
+*.db
+*.db-journal
 
 # misc
 .DS_Store

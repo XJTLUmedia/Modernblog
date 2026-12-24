@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { QuizField, serializePractice, quizFieldValue } from '@/components/admin/QuizField'
 import { Textarea } from '@/components/ui/textarea'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
@@ -36,7 +37,7 @@ export default function EditBlogPost() {
 
     const fetchPost = async () => {
       try {
-        const response = await fetch('/api/admin/posts', {
+        const response = await fetch(`/api/admin/posts?id=${encodeURIComponent(id)}`, {
           credentials: 'include'
         })
         if (response.ok) {
@@ -51,8 +52,7 @@ export default function EditBlogPost() {
             setPublished(post.published || false)
 
             if (post.recallQuestions) {
-              const q = typeof post.recallQuestions === 'string' ? JSON.parse(post.recallQuestions) : post.recallQuestions
-              setRecallQuestions(Array.isArray(q) ? q.join('\n') : '')
+              setRecallQuestions(quizFieldValue(post.recallQuestions))
             }
             if (post.mnemonics) {
               const m = typeof post.mnemonics === 'string' ? JSON.parse(post.mnemonics) : post.mnemonics
@@ -88,7 +88,7 @@ export default function EditBlogPost() {
           content,
           excerpt,
           published,
-          recallQuestions: recallQuestions ? JSON.stringify(recallQuestions.split('\n').filter(s => s.trim())) : null,
+          recallQuestions: serializePractice(recallQuestions),
           mnemonics: mnemonics ? JSON.stringify(mnemonics.split('\n').filter(s => s.trim())) : null
         })
       })
@@ -269,20 +269,11 @@ export default function EditBlogPost() {
                   <CardHeader className="bg-emerald-500/5 py-6 border-b border-emerald-500/10">
                     <CardTitle className="text-sm font-black tracking-widest uppercase flex items-center gap-2 text-emerald-600">
                       <Save className="h-4 w-4" />
-                      Cognitive Sync
+                      Reader practice
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-8 space-y-6">
-                    <div className="space-y-2">
-                      <Label htmlFor="recall" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Force Retrieval (one per line)</Label>
-                      <Textarea
-                        id="recall"
-                        placeholder="What is the primary conclusion?&#10;How does the system scale?"
-                        value={recallQuestions}
-                        onChange={(e) => setRecallQuestions(e.target.value)}
-                        className="min-h-[100px] text-xs font-medium bg-muted/30 border-2 rounded-xl"
-                      />
-                    </div>
+                    <QuizField value={recallQuestions} onChange={setRecallQuestions} />
                     <div className="space-y-2">
                       <Label htmlFor="mnemonics" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Memory Anchors (one per line)</Label>
                       <Textarea

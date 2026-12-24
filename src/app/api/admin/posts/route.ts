@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { verifyAdmin } from '@/lib/auth'
+import { encodePractice } from '@/lib/post-practice'
 
 // Production-ready admin blog posts API
 export async function GET(request: NextRequest) {
@@ -11,13 +12,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const id = request.nextUrl.searchParams.get('id')
     const posts = await prisma.post.findMany({
+      where: id ? { id } : undefined,
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
         title: true,
         slug: true,
         excerpt: true,
+        content: !!id,
+        recallQuestions: !!id,
+        mnemonics: !!id,
         published: true,
         readingTime: true,
         viewCount: true,
@@ -98,6 +104,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    let practice: string | null
+    try {
+      practice = encodePractice(recallQuestions, content)
+    } catch (error) {
+      return NextResponse.json({error: 'Check the article quiz. ' + (error as Error).message}, {status: 400})
+    }
+
     const post = await prisma.post.create({
       data: {
         title,
@@ -108,8 +121,7 @@ export async function POST(request: NextRequest) {
         authorId: userId,
         publishedAt: published ? new Date() : null,
         readingTime: Math.ceil(content.split(/\s+/).length / 200),
-        // @ts-ignore
-        recallQuestions: recallQuestions || null,
+        recallQuestions: practice,
         mnemonics: mnemonics || null
       }
     })
@@ -222,7 +234,18 @@ export async function PATCH(request: NextRequest) {
         updateData.publishedAt = new Date()
       }
     }
-    if (recallQuestions !== undefined) updateData.recallQuestions = recallQuestions
+    if (recallQuestions !== undefined || content) {
+      const current = content && recallQuestions !== undefined ? null :
+        await prisma.post.findUnique({where:{id}, select:{content:true, recallQuestions:true}})
+      try {
+        updateData.recallQuestions = encodePractice(
+          recallQuestions === undefined ? current?.recallQuestions : recallQuestions,
+          content || current?.content || ''
+        )
+      } catch (error) {
+        return NextResponse.json({error: 'Check the article quiz. ' + (error as Error).message}, {status: 400})
+      }
+    }
     if (mnemonics !== undefined) updateData.mnemonics = mnemonics
 
     const post = await prisma.post.update({

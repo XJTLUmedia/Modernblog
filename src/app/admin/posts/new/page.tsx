@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { QuizField, serializePractice } from '@/components/admin/QuizField'
 import { Textarea } from '@/components/ui/textarea'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
@@ -49,7 +50,7 @@ export default function NewBlogPost() {
           content,
           excerpt,
           published,
-          recallQuestions: recallQuestions ? JSON.stringify(recallQuestions.split('\n').filter(s => s.trim())) : null,
+          recallQuestions: serializePractice(recallQuestions),
           mnemonics: mnemonics ? JSON.stringify(mnemonics.split('\n').filter(s => s.trim())) : null
         })
       })
@@ -225,20 +226,11 @@ export default function NewBlogPost() {
                   <CardHeader className="bg-emerald-500/5 py-6 border-b border-emerald-500/10">
                     <CardTitle className="text-sm font-black tracking-widest uppercase flex items-center gap-2 text-emerald-600">
                       <Save className="h-4 w-4" />
-                      Cognitive Sync
+                      Reader practice
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-8 space-y-6">
-                    <div className="space-y-2">
-                      <Label htmlFor="recall" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Force Retrieval (one per line)</Label>
-                      <Textarea
-                        id="recall"
-                        placeholder="What is the primary conclusion?&#10;How does the system scale?"
-                        value={recallQuestions}
-                        onChange={(e) => setRecallQuestions(e.target.value)}
-                        className="min-h-[100px] text-xs font-medium bg-muted/30 border-2 rounded-xl"
-                      />
-                    </div>
+                    <QuizField value={recallQuestions} onChange={setRecallQuestions} />
                     <div className="space-y-2">
                       <Label htmlFor="mnemonics" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Memory Anchors (one per line)</Label>
                       <Textarea

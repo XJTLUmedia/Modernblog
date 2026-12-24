@@ -1,0 +1,10 @@
+# Keep the server's old build artifacts and local databases out of release archives.
+/.dev.vars export-ignore
+/.open-next export-ignore
+/.wrangler export-ignore
+/.vscode export-ignore
+/db export-ignore
+/db_dump.txt export-ignore
+/build_log.txt export-ignore
+/worklog.md export-ignore
+*.old export-ignore

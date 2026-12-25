@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to turn articles into quizzes in the browser · ModernBlog</title>
+  <meta name="description" content="Turn a published article into a quiz with one script. Learn how the browser finds the article, chooses terms and takes a reader back to the original paragraph.">
+  <meta property="og:title" content="How to turn articles into quizzes in the browser">
+  <meta property="og:description" content="One script, automatic questions and a link back to each passage. Try it at the end of the article.">
+  <meta property="og:image" content="https://xjtlumedia.github.io/Modernblog/preview.png">
+  <link rel="icon" href="mark.svg"><link rel="stylesheet" href="site.css">
+  <script defer src="modern-quiz-auto.js" data-review></script>
+</head>
+<body>
+  <nav aria-label="Main"><a class="brand" href="./"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
+    <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog">GitHub ↗</a>
+    <a class="action" href="studio.html">Quiz editor <span aria-hidden="true">→</span></a>
+  </nav>
+  <main class="guide">
+    <article>
+      <header>
+        <div class="eyebrow"><span class="dot"></span>Publishing guide <span class="slash">/</span> 2 min read</div>
+        <h1>How to turn articles into quizzes <em>in the browser</em></h1>
+        <p>There’s no quiz file for this page. Scroll down to see the questions your browser made from the article.</p>
+      </header>
+      <h2>Start with the page you already publish</h2>
+      <p>Put the following line in your article layout. You can put it in the document head or after the article. On a static site, that one edit can cover every post.</p>
+      <pre><code>&lt;script defer src="https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js"&gt;&lt;/script&gt;</code></pre>
+      <p>A shared layout saves you from having to build a new question set for each article. If your publishing tool strips scripts, put the line in a trusted theme or layout file.</p>
+      <h2>Separate the article from the rest of the page</h2>
+      <p>A <strong>CSS selector</strong> is a pattern that identifies elements on a web page. ModernBlog looks for an article or a main reading area first. It skips common menus, comment sections, forms and hidden blocks.</p>
+      <p>Some older pages put the article and the sidebar in nearly identical containers. When the main text is unclear, ModernBlog uses <a href="https://github.com/mozilla/readability">Mozilla Readability</a> on a separate copy of the visible text. The original page remains available to the reader.</p>
+      <p>For more control, set <code>data-source</code> on the script to the selector of your article body. Put <code>data-quiz-ignore</code> on a section you want to exclude. A short page may yield no questions.</p>
+      <h2>Ask a question the reader can check</h2>
+      <p><strong>YAKE</strong> is a keyword extraction method that ranks terms using features of a single document. The generator also looks for terms the author marked with bold text or inline code.</p>
+      <p>A <strong>cloze question</strong> is a sentence with a word or phrase left out for the reader to recover. When a sentence defines a term, the widget can ask for that term directly. Other choices come from the article.</p>
+      <p>The automatic version can pick an easy answer or offer weak alternatives. A correct quotation cannot prove that the writer got the facts right. To review a quiz, add <code>data-review</code> to the script as this page does, save the draft below and open it in the <a href="studio.html">editor</a>.</p>
+      <h2>Come back to the passage</h2>
+      <p>After you answer, choose <strong>Find in article</strong> to highlight the paragraph. This gives you a way to challenge the answer and check the surrounding context.</p>
+      <p><strong>Spaced repetition</strong> is a practice schedule that revisits material at intervals. The <a href="https://github.com/open-spaced-repetition/ts-fsrs">FSRS scheduler</a> uses the result of each attempt to decide when to show it again. The schedule stays in the current browser on this site.</p>
+      <noscript>Enable JavaScript to generate practice questions from this article.</noscript>
+    </article>
+    <aside aria-label="References">
+      <h2>Further reading</h2>
+      <a href="https://doi.org/10.1016/j.ins.2019.09.013">How YAKE ranks keywords ↗</a>
+      <a href="https://aclanthology.org/2024.emnlp-main.799/">What makes a useful wrong answer ↗</a>
+      <a href="https://github.com/XJTLUmedia/Modernblog/blob/master/docs/publishing.md">Setup, browser extension and troubleshooting ↗</a>
+    </aside>
+  </main>
+  <footer>ModernBlog · MIT <a href="licenses.txt">Licenses</a><a href="https://github.com/XJTLUmedia/Modernblog/issues/new?template=publisher-feedback.yml">Share feedback ↗</a></footer>
+</body></html>

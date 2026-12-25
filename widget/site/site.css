@@ -358,3 +358,157 @@ pre {
     font-size: 12px;
   }
 }
+modern-quiz-auto {
+  display: block;
+}
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #dcd4fa;
+  margin-bottom: 16px;
+}
+.modes button {
+  flex: 1;
+  background: transparent;
+  color: #4f4575;
+  line-height: 1.15;
+  padding: 11px 5px;
+  border: 0;
+  border-radius: 9px;
+}
+.modes [aria-pressed='true'] {
+  color: #4526b1;
+  background: white;
+  box-shadow: 0 1px 5px #2715531a;
+}
+.code button {
+  color: var(--ink);
+}
+.code .row {
+  flex-wrap: wrap;
+}
+.code small {
+  display: block;
+  color: #dcff93;
+}
+.code small:not(:empty) {
+  margin-top: 10px;
+}
+.code pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  background: var(--wash);
+  padding: 38px;
+  border-radius: 24px;
+}
+.toolbar h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  margin: 14px 0;
+}
+.toolbar div:first-child {
+  max-width: 620px;
+}
+.toolbar div:last-child {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  flex: none;
+}
+.toolbar p:not(.eyebrow) {
+  color: var(--dim);
+}
+@media (max-width: 850px) {
+  .toolbar {
+    display: grid;
+    padding: 24px;
+  }
+  .toolbar div:last-child {
+    justify-items: start;
+  }
+}
+@media (max-width: 380px) {
+  nav .action {
+    padding: 9px 8px;
+  }
+  nav {
+    gap: 9px;
+  }
+  .modes button {
+    font-size: 13px;
+  }
+}
+.guide {
+  max-width: 680px;
+  margin: 60px auto;
+}
+.guide h1 {
+  font-size: clamp(38px, 4.6vw, 58px);
+  margin: 18px 0;
+}
+.guide header p {
+  font:
+    400 20px/1.5 system-ui,
+    sans-serif;
+  color: var(--dim);
+}
+.guide h2 {
+  font-size: clamp(24px, 3vw, 30px);
+  margin: 36px 0 16px;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+}
+.guide p {
+  font:
+    19px/1.65 Georgia,
+    serif;
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.guide a {
+  color: var(--accent);
+}
+.guide pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.guide aside {
+  border-top: 1px solid var(--line);
+  margin-top: 42px;
+}
+.guide aside a {
+  display: block;
+  margin: 10px 0;
+}
+.guide p code {
+  color: #493b7d;
+  background: #eeebf7;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.demo {
+  text-align: center;
+}
+.demo modern-quiz-auto {
+  text-align: center;
+}
+@media (max-width: 540px) {
+  .guide {
+    margin: 38px auto;
+  }
+  .guide p {
+    font-size: 17px;
+  }
+}
+.links {
+  display: flex;
+  gap: 8px 26px;
+  flex-wrap: wrap;
+}

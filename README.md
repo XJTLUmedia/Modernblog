@@ -1,61 +1,62 @@
-# ModernBlog · Quizzes for technical articles
+# ModernBlog · Turn any article into a quiz
 
-**Add a short, source-linked quiz to a blog or documentation page.** Readers can check an answer, jump back to the paragraph that explains it and practice missed questions later. Keep your current publishing setup.
+**Add one script to your blog or docs.** ModernBlog detects the article, generates a short quiz in the browser and takes readers back to the paragraph behind each answer. Readers can retry mistakes and return when a question is due. No reader signup, API key or application server is required.
 
-[Try the HTTP caching lesson](https://xjtlumedia.github.io/Modernblog/) · [Edit the lesson](https://xjtlumedia.github.io/Modernblog/studio.html?tutorial=cache) · [Build your own quiz](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the script](https://xjtlumedia.github.io/Modernblog/modern-quiz.js)
-
-[![The caching tutorial and its three-question ModernBlog quiz](docs/preview.png)](https://xjtlumedia.github.io/Modernblog/)
+[Try the live quiz](https://xjtlumedia.github.io/Modernblog/) · [Watch 21 seconds](https://xjtlumedia.github.io/Modernblog/walkthrough.mp4) · [See the script on an ordinary article](https://xjtlumedia.github.io/Modernblog/automatic-quizzes.html) · [Download the browser extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip)
 
 ## Installation
 
-1. Paste your Markdown into the [editor](https://xjtlumedia.github.io/Modernblog/studio.html). Write a question or import a draft from an AI tool.
-2. Select the right answer, explain it and choose a supporting quote. The editor checks that the quote occurs in exactly one paragraph. Check the facts yourself before approving.
-3. Choose **Copy HTML** and paste the embed after your article. The default snippet loads the reader from GitHub Pages. You can also host the script yourself.
-
-For a self-hosted installation, save [modern-quiz.js](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) and your exported `quiz.json` alongside the article, then insert these lines in the page template.
+Put this line in your article layout once. You do not need to write questions or maintain a quiz file.
 
 ```html
-<script defer src="./modern-quiz.js"></script>
-<modern-quiz src="./quiz.json"></modern-quiz>
+<script defer src="https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js"></script>
 ```
 
-Include the script once per page. Use a unique quiz ID for each article on a site. See [integration notes](docs/publishing.md) for Markdown sites, Astro, React, Next.js, themes, storage and troubleshooting.
+[![An article about HTTP caching with questions generated from its paragraphs](docs/preview.png)](https://xjtlumedia.github.io/Modernblog/)
 
-**Using a bundler?** Install the browser-only package from the GitHub release, then add `import 'modernblog-quiz'` to your client entry point. This package registers the same element. Omit the separate script tag.
+Choose **Automatic** and **Author reviewed** in the demo to compare the two workflows.
+
+| You want to… | Use |
+| --- | --- |
+| Add a quiz to every post | The script above. It looks for the main article and appends up to three questions. |
+| Try a page you don't own | [Install the unpacked Chrome extension](docs/publishing.md#browser-extension), open an article and click the toolbar button. |
+| Check questions before publishing | Save a draft from the extension or a script with `data-review`. Open the file in the [editor](https://xjtlumedia.github.io/Modernblog/studio.html), revise it and export the approved embed. |
+| Host everything yourself | [Download the automatic script](https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js) or get the full static site from [Releases](https://github.com/XJTLUmedia/Modernblog/releases/latest). |
+| Use a browser bundler | Install the release package below and import `modernblog-quiz/auto` from your browser entry point. |
 
 ```sh
-npm install https://github.com/XJTLUmedia/Modernblog/releases/download/widget-v1.0.1/modernblog-quiz-1.0.1.tgz
+npm install https://github.com/XJTLUmedia/Modernblog/releases/download/widget-v1.1.0/modernblog-quiz-1.1.0.tgz
 ```
 
-## What readers get
+## How it works
 
-- Each question has one correct answer and an immediate explanation. **Find in article** highlights the supporting paragraph. The quotation is always available in the feedback.
-- Revisit unanswered, missed or due questions. The browser schedules practice with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs). Readers can reset their own history.
-- The standalone reader is about **21 KiB gzipped**, including its dependencies and license notices. No reader account, API key, AI inference, analytics script or database is required.
+The generator uses visible paragraphs, emphasized terms, inline code and [YAKE keyword ranking](https://doi.org/10.1016/j.ins.2019.09.013). When a page lacks a clear article container it tries [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. It can ask about a definition, a named item or a missing phrase. Correct answers and alternatives come from the page. A question must match one source paragraph.
 
-This is a practice tool. Answer keys ship with the page. Progress lives on the current browser and site, with an in-memory fallback when storage is unavailable.
+The automatic bundle is about **45 KiB gzipped**, including the reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. It sends no article text to a model. Readers can check the original passage, revisit missed questions or clear their progress. Schedules are local to the current site and browser.
 
-## Authoring from Markdown
+Automatic questions work best on prose with distinct technical terms. Short pages, ambiguous feeds and code-only material can yield no quiz. Wording and alternatives can be weak. Check important material in the editor. Answer keys ship with the page, so use this for practice.
 
-The browser editor works locally. The optional AI workflow prepares a prompt for the tool you choose. You decide what content to share. For direct generation or checking an approved quiz in a documentation build, use the [author CLI](docs/publishing.md#author-cli).
+For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 21 KiB gzipped. The editor supports manual questions, local drafts and optional AI-assisted drafts.
+
+[Publishing guide](docs/publishing.md) · [Research and implementation plan](docs/learning-widget-plan.md) · [Live editor with generated questions](https://xjtlumedia.github.io/Modernblog/studio.html?tutorial=auto)
 
 ## Build from source
 
-Use Node.js 22 LTS and npm. To build just the static site without initializing the blog database, run these commands from the repository root.
+Use Node.js 22 LTS and npm. To build the widget, editor, extension and static site without initializing the blog database, run these commands from the repository root.
 
 ```sh
 npm ci --ignore-scripts
 npm run widget:build
 ```
 
-Serve `public/learn/` over HTTP. For local preview you can run `python -m http.server 8080 --bind 127.0.0.1 --directory public/learn` and open [localhost](http://127.0.0.1:8080/).
+Serve `public/learn/` over HTTP. For a local preview use `python -m http.server 8080 --bind 127.0.0.1 --directory public/learn` and open [localhost](http://127.0.0.1:8080/).
 
-Run `npm run widget:pack` to build the installable tarball in `build/`. Its contents are the reader, type declaration, package metadata, README and license. No application dependencies or installation hooks are included.
+Run `npm run widget:pack` to create the installable browser package in `build/`. Its contents are the two self-contained scripts, declarations, package metadata, README and license. No application dependencies or installation hooks are included.
 
-The original [Next.js blog and MCP server](docs/blog-platform.md) remain available. Existing posts keep their reflection prompts. New posts can accept the editor's approved quiz JSON.
+The original [Next.js blog and MCP server](docs/blog-platform.md) remain available. Existing posts keep their reflection prompts or reviewed quizzes. Posts with no saved questions get automatic practice where the article supports it.
 
 ## Feedback
 
-If you use ModernBlog, [tell us which publishing tool you use](https://github.com/XJTLUmedia/Modernblog/issues/new) and what made embedding difficult. A public article link is welcome if you can share it. Please leave private article text and credentials out of issues.
+[Did the widget work on your site?](https://github.com/XJTLUmedia/Modernblog/issues/new?template=publisher-feedback.yml) Tell us your publishing tool and where you got stuck. A public article link is welcome if you can share it. Leave private article text and credentials out of issues.
 
-[Design and research](docs/learning-widget-plan.md) · [MIT license](LICENSE) · [Third-party notices](https://xjtlumedia.github.io/Modernblog/licenses.txt)
+[MIT license](LICENSE) · [Third-party notices](https://xjtlumedia.github.io/Modernblog/licenses.txt)

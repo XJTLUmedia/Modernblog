@@ -220,7 +220,7 @@ export default function BlogPostPage() {
               </motion.div>
             </div>
 
-            <article className="prose prose-xl prose-stone dark:prose-invert max-w-none break-words">
+            <article id="post-article" className="prose prose-xl prose-stone dark:prose-invert max-w-none break-words">
               <ReactMarkdown>{post.content}</ReactMarkdown>
             </article>
             <PostPractice stored={post.recallQuestions} />

@@ -3,7 +3,14 @@ import Script from 'next/script'
 
 /** The existing column stores either legacy prompts or a reviewed quiz. */
 export function PostPractice({ stored }: { stored?: string | null }) {
-  if (!stored) return null
+  if (!stored) {
+    return (
+      <div className="mt-12">
+        <Script src="/learn/modern-quiz-auto.js" data-manual="" strategy="afterInteractive" />
+        {createElement('modern-quiz-auto', { 'data-source': '#post-article', 'data-quiet': '' })}
+      </div>
+    )
+  }
   let data: unknown
   try {
     data = JSON.parse(stored)

@@ -37,6 +37,7 @@ class ModernQuiz extends LitElement {
   declare src?: string
   declare data?: string
   declare ephemeral: boolean
+  passageNodes?: HTMLElement[]
   private quiz?: Quiz
   private progress!: Progress
   private request?: AbortController
@@ -70,6 +71,7 @@ class ModernQuiz extends LitElement {
   private async load() {
     this.request?.abort()
     const request = (this.request = new AbortController())
+    this.highlight?.cancel()
     this.quiz = undefined
     this.error = ''
     clearTimeout(this.timer)
@@ -140,11 +142,13 @@ class ModernQuiz extends LitElement {
   }
   private findSource(quote: string) {
     const scope = this.closest('article') || this.closest('main') || document
-    const matches = Array.from(scope.querySelectorAll<HTMLElement>('p,li,blockquote')).filter(
+    const matches = (
+      this.passageNodes ?? Array.from(scope.querySelectorAll<HTMLElement>('p,li,blockquote'))
+    ).filter(
       (el) =>
         !el.querySelector('p,li,blockquote') &&
         el.getClientRects().length &&
-        normalize(el.textContent || '').includes(normalize(quote)),
+        normalize(el.innerText || '').includes(normalize(quote)),
     )
     if (matches.length !== 1) {
       this.finding = matches.length

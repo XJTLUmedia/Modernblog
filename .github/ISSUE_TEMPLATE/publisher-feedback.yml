@@ -1,0 +1,38 @@
+name: Publisher feedback
+description: Share a site that uses ModernBlog or tell us what got in the way.
+title: "[Publisher] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Please leave out private articles, account details and API keys.
+        If you need help getting started, see the [publishing guide](https://github.com/XJTLUmedia/Modernblog/blob/master/docs/publishing.md).
+  - type: input
+    id: platform
+    attributes:
+      label: What do you publish with?
+      description: Name your CMS, documentation tool or site framework.
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How far did you get?
+      options:
+        - A quiz is live on my site
+        - It works in a local or private preview
+        - I exported a quiz but could not embed it
+        - I had trouble preparing a quiz
+        - I am evaluating it
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What worked or got in the way?
+      description: A short description is enough. If you got stuck, tell us where.
+  - type: input
+    id: public-article
+    attributes:
+      label: Public article URL (optional)
+      description: Share a link only if the page is already public and you are comfortable posting it here.

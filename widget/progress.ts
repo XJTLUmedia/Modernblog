@@ -1,11 +1,15 @@
 import { createEmptyCard, fsrs, Rating, type Card, type CardInput } from 'ts-fsrs'
+import { label } from './identity'
 import { type Quiz, type Question } from './model'
 
 const scheduler = fsrs({ enable_fuzz: false })
 type RecordItem = { fingerprint: string; correct: boolean; card: CardInput }
 
 function valid(item: RecordItem | undefined, question: Question) {
-  if (item?.fingerprint !== JSON.stringify(question) || typeof item.correct !== 'boolean') return false
+  if (!item || typeof item.correct !== 'boolean') return false
+  const serialized = JSON.stringify(question)
+  // Older embeds wrote the full question. Accept their history without copying it forward.
+  if (item.fingerprint !== label(serialized) && item.fingerprint !== serialized) return false
   const card = item.card
   return (
     card &&
@@ -38,7 +42,8 @@ export class Progress {
       if (!raw || raw.length > 600_000) return
       const rows = JSON.parse(raw)
       for (const q of quiz.questions) {
-        if (valid(rows?.[q.id], q)) this.entries.set(q.id, rows[q.id])
+        if (valid(rows?.[q.id], q))
+          this.entries.set(q.id, { ...rows[q.id], fingerprint: label(JSON.stringify(q)) })
       }
     } catch (e) {
       if (!(e instanceof SyntaxError)) this.persistent = false
@@ -72,7 +77,7 @@ export class Progress {
     } catch {
       card = scheduler.next(createEmptyCard(now), now, grade).card
     }
-    this.entries.set(q.id, { fingerprint: JSON.stringify(q), correct, card })
+    this.entries.set(q.id, { fingerprint: label(JSON.stringify(q)), correct, card })
     if (this.persistent) {
       try {
         localStorage.setItem(this.key, JSON.stringify(Object.fromEntries(this.entries)))

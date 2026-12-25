@@ -26,8 +26,8 @@ export function QuizField({ value, onChange }: { value: string; onChange: (v: st
         <a className="underline" href="/learn/studio.html" target="_blank" rel="noopener noreferrer">
           Open the quiz editor ↗
         </a>{' '}
-        and paste the article Markdown there. Review each answer, then copy the approved JSON here. You can
-        also write plain reflection prompts, one per line.
+        for reviewed questions, or leave this field empty for automatic questions from the published article.
+        Paste approved JSON here or add reflection prompts, one per line.
       </p>
       <Textarea
         id="recall"

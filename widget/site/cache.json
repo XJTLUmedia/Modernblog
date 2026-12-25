@@ -5,14 +5,14 @@
   "questions": [
     {
       "id": "fresh",
-      "prompt": "A browser stored a fresh response 30 seconds ago. With max-age=60, can it reuse it now?",
+      "prompt": "A cached response is 30 seconds old. With max-age=60, can the browser reuse it now?",
       "choices": [
         "Only after checking with the server",
         "Yes, for a normal request",
         "No, it must download a new copy"
       ],
       "answer": 1,
-      "explanation": "With an initial age of zero, 30 seconds is still inside the 60-second freshness window.",
+      "explanation": "At 30 seconds, the response is still inside the 60-second freshness window.",
       "quote": "A response with max-age=60 is fresh while its age is under 60 seconds."
     },
     {

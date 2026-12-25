@@ -1,7 +1,8 @@
 import { html, render, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { live } from 'lit/directives/live.js'
-import { checkSources, draftPrompt, passages } from './markdown'
+import { checkSources, draftPrompt, markdownBlocks } from './markdown'
+import { generateQuiz, type Block } from './generate'
 import { embed, parseQuiz, type Question, type Quiz } from './model'
 
 const root = document.querySelector<HTMLElement>('#editor')!
@@ -19,6 +20,10 @@ const fresh = (): Question => ({
 let quiz: Quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
 let article = ''
 let paragraphs: string[] = []
+let blocks: Block[] = []
+let sourceMode: 'article' | 'snapshot' = 'article'
+const hasDraft = () =>
+  quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean))
 let articleError = ''
 let prompt = ''
 let pasted = ''
@@ -47,19 +52,70 @@ function select(index: number) {
   root.querySelector<HTMLInputElement>('#prompt')?.focus()
 }
 
-function updateArticle(text: string) {
+function updateArticle(text: string, automatic = false) {
+  sourceMode = 'article'
+  blocks = []
   article = text
   paragraphs = []
   articleError = ''
   prompt = ''
   try {
-    paragraphs = passages(article)
+    blocks = markdownBlocks(article)
+    paragraphs = blocks.map((b) => b.text)
     if (paragraphs.length) prompt = draftPrompt(paragraphs)
   } catch (e) {
     articleError = (e as Error).message
   }
+  if (automatic && !hasDraft() && paragraphs.length) {
+    try {
+      quiz = generateQuiz(blocks, { id: quiz.id })
+      selected = 0
+    } catch {
+      /* Leave manual editing available. */
+    }
+  }
   changed()
 }
+
+function generateLocal() {
+  if (hasDraft() && !confirm('Replace the questions in this editor with a new draft?')) return
+  try {
+    quiz = generateQuiz(blocks, { id: quiz.id, title: quiz.title })
+    selected = 0
+    changed()
+    notify('Draft ready. Check each answer and its supporting passage.')
+  } catch (error) {
+    notify((error as Error).message)
+  }
+}
+
+async function openFile(ev: Event) {
+  const field = ev.currentTarget as HTMLInputElement
+  const file = field.files?.[0]
+  if (!file) return
+  field.value = ''
+  try {
+    if (file.size > 1100000) throw new Error('Choose a file smaller than 1.1 MB.')
+    const content = await file.text()
+    if (file.name.toLowerCase().endsWith('.json')) {
+      pasted = content
+      loadDraft()
+    } else {
+      if ((hasDraft() || article.trim()) && !confirm('Replace the current article and its questions?')) return
+      quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
+      selected = 0
+      updateArticle(content, true)
+      notify(
+        hasDraft()
+          ? 'Draft generated locally. Review it below.'
+          : 'Article loaded. You can write a question below.',
+      )
+    }
+  } catch (e) {
+    notify((e as Error).message)
+  }
+}
+
 function loadDraft() {
   try {
     const raw = JSON.parse(
@@ -70,10 +126,25 @@ function loadDraft() {
     )
     const next = parseQuiz(JSON.stringify(raw?.draft ?? raw))
     if (
-      quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean)) &&
-      !confirm('Replace the questions currently in this editor?')
+      (hasDraft() || (raw?.passages && article.trim())) &&
+      !confirm('Replace this draft with the imported questions and any saved passages?')
     )
       return
+    if (raw?.passages !== undefined) {
+      if (
+        !Array.isArray(raw.passages) ||
+        raw.passages.length > 25 ||
+        !raw.passages.every((s: unknown) => typeof s === 'string' && s.length <= 6000)
+      )
+        throw new Error('Invalid source passages.')
+      checkSources(next, raw.passages)
+      paragraphs = raw.passages
+      blocks = paragraphs.map((text) => ({ text }))
+      article = paragraphs.join('\n\n')
+      sourceMode = 'snapshot'
+      articleError = ''
+      prompt = draftPrompt(paragraphs)
+    }
     quiz = next
     selected = 0
     pasted = ''
@@ -131,19 +202,31 @@ function draw() {
         <div>
           <section class="panel">
             <h2>1. Add your article</h2>
+            <label for="load-file">Open a saved draft, Markdown or text file</label>
+            <input id="load-file" type="file" accept=".json,.md,.markdown,.txt" @change=${openFile} />
+            ${sourceMode === 'snapshot' ? html`<p class="notice">Showing the saved passages. Check the original article before approval. You can replace this text with the full article.</p>` : nothing}
             <label for="article">Markdown or plain text</label>
             <textarea
               id="article"
               rows="6"
               placeholder="Paste the article as it appears on your site…"
               .value=${live(article)}
-              @input=${(e: Event) => updateArticle(value(e))}
+              @input=${(e: Event) => updateArticle(value(e), (e as InputEvent).inputType === 'insertFromPaste')}
             ></textarea>
             <small
               >${articleError || paragraphs.length + ' source paragraphs · Markdown formatting is removed.'}</small
             >
+            <div class="row">
+              <button class="action" ?disabled=${!paragraphs.length} @click=${generateLocal}>
+                ${hasDraft() ? 'Regenerate locally' : 'Generate questions'}
+              </button>
+            </div>
+            <small
+              >A new article generates a first draft on paste or file import. No model or account
+              needed.</small
+            >
             <details>
-              <summary>Draft with AI or import a quiz</summary>
+              <summary>Draft with AI or import quiz JSON</summary>
               <p>
                 Copy a prompt into your preferred AI tool, then paste its JSON reply below. Only share text
                 you can disclose to that provider. You can also paste an exported quiz to revise it.
@@ -408,7 +491,8 @@ function draw() {
   )
 }
 async function openStudio() {
-  if (new URLSearchParams(location.search).get('tutorial') === 'cache') {
+  const tutorial = new URLSearchParams(location.search).get('tutorial')
+  if (tutorial === 'auto' || tutorial === 'cache') {
     render(html`<p role="status">Opening the caching tutorial…</p>`, root)
     try {
       const [source, questions] = await Promise.all(
@@ -418,8 +502,14 @@ async function openStudio() {
           return response.text()
         }),
       )
-      quiz = parseQuiz(questions)
-      updateArticle(source)
+      if (tutorial === 'auto') {
+        updateArticle(source)
+        quiz = generateQuiz(blocks, { id: 'modernblog-auto-cache', title: 'From this article' })
+        changed()
+      } else {
+        quiz = parseQuiz(questions)
+        updateArticle(source)
+      }
       return
     } catch {
       notify('Could not load the tutorial. You can still add your own article.')

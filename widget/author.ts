@@ -1,16 +1,22 @@
 import { readFile } from 'node:fs/promises'
-import { checkSources, draftPrompt, passages } from './markdown'
+import { checkSources, draftPrompt, markdownBlocks } from './markdown'
+import { generateQuiz } from './generate'
 import { embed, parseQuiz } from './model'
 
 // Only the explicit "generate" action sends article text to a model.
 async function main() {
   const [action, file, draft] = process.argv.slice(2)
-  if (!file || !['prompt', 'generate', 'publish', 'html'].includes(action)) {
-    console.error('Usage: modernblog <prompt|generate|publish|html> article.md [reviewed.json]')
+  if (!file || !['auto', 'prompt', 'generate', 'publish', 'html'].includes(action)) {
+    console.error('Usage: modernblog <auto|prompt|generate|publish|html> article.md [reviewed.json]')
     process.exitCode = 1
     return
   }
-  const paragraphs = passages(await readFile(file, 'utf8'))
+  const blocks = markdownBlocks(await readFile(file, 'utf8'))
+  const paragraphs = blocks.map((b) => b.text)
+  if (action === 'auto') {
+    console.log(JSON.stringify({ draft: generateQuiz(blocks) }, null, 2))
+    return
+  }
   if (action === 'prompt') {
     console.log(draftPrompt(paragraphs))
     return

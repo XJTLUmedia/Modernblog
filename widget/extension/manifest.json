@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "ModernBlog · Quiz this article",
+  "version": "1.1.0",
+  "description": "Turn the current article into a short, source-linked quiz on your device. Click the toolbar button to start.",
+  "minimum_chrome_version": "102",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Quiz this article"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "icons": {
+    "16": "mark16.png",
+    "48": "mark48.png",
+    "128": "mark128.png"
+  }
+}

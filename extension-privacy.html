@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extension privacy policy · ModernBlog</title>
+  <meta name="description" content="How the ModernBlog Chrome extension reads an article, generates questions, saves progress and lets you remove that data.">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <nav aria-label="Main">
+    <a class="brand" href="./"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
+    <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog/tree/master/widget/extension">Source code ↗</a>
+  </nav>
+  <main class="guide">
+    <article>
+      <header>
+        <div class="eyebrow">Chrome extension · 25 December 2026</div>
+        <h1>Extension privacy policy</h1>
+        <p>ModernBlog · Quiz this article creates practice questions in your browser when you click its toolbar button. The extension sends no article text, answers or progress to us or to an external service.</p>
+      </header>
+      <h2>What happens when you click</h2>
+      <p>The extension uses Chrome’s <code>activeTab</code> and <code>scripting</code> permissions to run its packaged quiz code in the selected page. It reads the article’s text, headings and formatting to choose questions, suggest answers and show the supporting paragraphs. It does not monitor other tabs, read your browsing history or run automatically when you visit a site.</p>
+      <p>The quiz runs in the page. The site and its scripts can see the quiz, your interactions with it and the progress saved there. Use it on sites you trust. If the page already includes a ModernBlog quiz, the extension takes you to that quiz. The publisher controls how its own site works.</p>
+      <h2>What stays on your device</h2>
+      <p>When you check an answer, the extension uses the site’s local storage to remember whether you answered correctly and when to review the question. It stores short labels derived from the heading, opening passage and questions, plus review times, counts and scheduling data. Version 1.1.1 does not store the full article, question text or page URL in these records. If storage is blocked, progress lasts only for the session.</p>
+      <p>Choosing <strong>Save draft with source passages</strong> creates a JSON file on your device. It contains the quiz, correct answers and supporting paragraphs. Keep it private if the article is private. You control whether to share it.</p>
+      <h2>How to remove your data</h2>
+      <p>Choose <strong>Close quiz</strong> to remove the extension’s panel. To delete saved progress for the current quiz, choose <strong>Reset progress</strong> on the results or welcome screen, then <strong>Yes, clear</strong>. You can also clear the site’s data in Chrome, which may affect other settings on that site.</p>
+      <p>Progress remains until reset, removed by the browser or cleared with site data. Uninstalling the extension may leave site data and downloaded files behind. Delete any saved JSON files separately.</p>
+      <h2>Sharing and limited use</h2>
+      <p>The extension has no accounts, analytics, advertising, remote AI service or cross-device sync. We do not collect information on a server, sell it, use it for advertising, share it with data brokers or use it to assess creditworthiness. Article content and practice results are used only to provide the quiz and review schedule.</p>
+      <p>ModernBlog’s use of information received from Google APIs adheres to the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy, including its Limited Use requirements</a>.</p>
+      <h2>Questions or concerns</h2>
+      <p>This policy covers the ModernBlog Chrome extension. The optional author tools and websites you visit are separate. Contact the maintainers through <a href="https://github.com/XJTLUmedia/Modernblog/issues">the project’s public issue tracker</a>. Leave private articles, drafts, account details and other personal information out of public reports.</p>
+    </article>
+  </main>
+  <footer>ModernBlog · MIT <a href="./">Home</a><a href="https://github.com/XJTLUmedia/Modernblog/blob/master/docs/publishing.md#browser-extension">Extension guide ↗</a></footer>
+</body>
+</html>

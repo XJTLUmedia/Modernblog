@@ -10,20 +10,92 @@
   <meta property="og:image" content="https://xjtlumedia.github.io/Modernblog/preview.png">
   <link rel="icon" href="mark.svg"><link rel="stylesheet" href="site.css">
   <script defer src="modern-quiz-auto.js"></script>
+  <link rel="stylesheet" href="generator.css">
   <script defer src="lesson.js"></script>
+  <script defer src="generator.js"></script>
+  <script type="application/json" id="tutorial-data">{"article":"# How HTTP caching works\n\nWhen you revisit a page, the browser can often skip a download. The `Cache-Control` header tells it when that’s safe.\n\n## Freshness\n\nA response with `max-age=60` is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.\n\n## Storage and validation\n\nWith `no-cache`, the browser may keep a copy but must validate it before reuse. By contrast, `no-store` tells the cache to avoid storing the response.\n\nThe browser can send an identifier called an `ETag` back in an `If-None-Match` header. If the version still matches, the server can reply with `304 Not Modified` and no body.","quiz":{"version":1,"id":"modernblog-cache-guide","title":"Quick check","questions":[{"id":"fresh","prompt":"A cached response is 30 seconds old. With max-age=60, can the browser reuse it now?","choices":["Only after checking with the server","Yes, for a normal request","No, it must download a new copy"],"answer":1,"explanation":"At 30 seconds, the response is still inside the 60-second freshness window.","quote":"A response with max-age=60 is fresh while its age is under 60 seconds."},{"id":"revalidate","prompt":"Which directive allows storage but requires validation before reuse?","choices":["no-cache","no-store","max-age=3600"],"answer":0,"explanation":"The name is easy to misread. The cache may keep the response, but must check before using it again.","quote":"With no-cache, the browser may keep a copy but must validate it before reuse."},{"id":"status","prompt":"When the stored version still matches, what can the server send instead of the full response?","choices":["201 Created","404 Not Found","304 Not Modified"],"answer":2,"explanation":"The browser can reuse the saved body after a successful validation. That saves bandwidth on the response.","quote":"If the version still matches, the server can reply with 304 Not Modified and no body."}]}}</script>
 </head>
 <body>
   <nav aria-label="Main"><a class="brand" href="./index.html"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
     <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog"><span>Star on </span>GitHub ↗</a>
-    <a class="action" href="#install">Get the widget <span aria-hidden="true">→</span></a>
+    <a class="action" href="#embed">Get the widget <span aria-hidden="true">→</span></a>
   </nav>
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
-      <div><p>One script finds the article and writes questions in the browser. Readers can check the original passage and practice what they missed.</p>
-        <div class="links"><a class="textlink" href="#install">Add it to your site ↓</a><a class="textlink" href="walkthrough.mp4">Watch 21 seconds ↗</a></div></div>
+      <div><p>Give ModernBlog an article link. It finds the text and writes questions in your browser. Check the original passage after each answer.</p>
+        <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="studio.html">Open the quiz editor →</a></div></div>
     </section>
-    <article class="spread" aria-labelledby="lesson">
+    <section id="install" aria-labelledby="generate-title">
+      <div class="generator">
+        <div class="gen-heading">
+          <h2 id="generate-title">Automatic quiz generator</h2>
+          <a class="textlink" href="#embed">Get the embed code ↓</a>
+        </div>
+        <form id="generate-form" novalidate>
+          <div class="gen-tabs" role="group" aria-label="Article source">
+            <button type="button" id="url-mode" aria-pressed="true" aria-controls="url-panel">Webpage URL</button>
+            <button type="button" id="text-mode" aria-pressed="false" aria-controls="text-panel">Paste text</button>
+            <button type="button" id="file-mode">Open file <span aria-hidden="true">↑</span></button>
+            <input type="file" id="article-file" accept=".html,.htm,.md,.markdown,.txt,.json" hidden>
+          </div>
+          <div class="gen-entry">
+            <div id="url-panel">
+              <label class="visually-hidden" for="article-url">Public article URL</label>
+              <input id="article-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="Paste a public article URL" aria-describedby="link-policy">
+            </div>
+            <div id="text-panel" hidden>
+              <label class="visually-hidden" for="article-input">Article text or Markdown</label>
+              <textarea id="article-input" rows="5" maxlength="500000" placeholder="Paste the article text or Markdown here"></textarea>
+            </div>
+            <button class="action" type="submit" id="make-quiz">Generate quiz <span aria-hidden="true">→</span></button>
+            <button hidden type="button" id="cancel-load">Cancel</button>
+          </div>
+          <div id="link-options">
+            <div class="gen-sources"><span>Try an article</span>
+              <button type="button" data-url="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise">MDN · Promises</button>
+              <button type="button" data-url="https://en.wikipedia.org/wiki/Spaced_repetition">Wikipedia · Spaced repetition</button>
+              <button type="button" data-url="https://react.dev/learn/thinking-in-react">React · Thinking in React</button>
+            </div>
+            <label id="link-policy"><input type="checkbox" id="allow-reader" autocomplete="off">
+              <span>Use <a target="_blank" rel="noopener noreferrer" href="https://jina.ai/reader/">Jina Reader</a> if direct import fails. This shares the public URL with Jina. Use only for public articles.</span>
+            </label>
+            <details class="gen-help">
+              <summary>Which sites work?</summary>
+              <p>Use a public HTTPS article. ModernBlog reads accessible pages directly. It also checks published sources for Wikipedia, English MDN pages, GitHub READMEs and Markdown files, DEV articles, WordPress.com posts and Stack Overflow answers.</p>
+              <p>If a public site blocks direct reading, you can share its link with Jina Reader. For pages you can already read in your browser, <a href="#extension">quiz the open tab with the extension</a>. Choose <strong>Save draft with source passages</strong> there and <strong>Open file</strong> here to bring the quiz back.</p>
+              <p>For local files, choose HTML, Markdown, plain text or a ModernBlog draft. The generator works best with several paragraphs of English prose.</p>
+            </details>
+          </div>
+          <p class="gen-hint" id="text-policy" hidden>Text stays in this tab. Pasting generates a quiz automatically.</p>
+        </form>
+        <div id="gen-status" role="status" aria-live="polite"></div>
+        <div id="recovery" hidden>
+          <button type="button" class="action" id="use-reader">Share URL with Jina Reader and generate</button>
+          <a id="open-page" target="_blank" rel="noopener noreferrer">Open original article ↗</a>
+          <a href="#extension">Use the extension</a>
+          <button type="button" class="gen-link" id="use-text">Paste the article</button>
+        </div>
+        <noscript>Enable JavaScript to import an article and generate a quiz.</noscript>
+      </div>
+      <div class="gen-result" id="imported" hidden>
+        <div class="gen-heading"><p class="eyebrow" id="gen-credits"></p>
+          <button type="button" class="gen-link" id="restore-lesson">Back to the tutorial</button>
+        </div>
+        <article class="spread" aria-labelledby="import-title">
+          <div class="paper imported-paper">
+            <h2 id="import-title"></h2>
+            <a class="ref" id="original-article" target="_blank" rel="noopener noreferrer" hidden>Open original article ↗</a>
+            <div id="web-passages" role="region" aria-label="Source passages" tabindex="0"></div>
+          </div>
+          <div class="demo">
+            <div id="web-quiz"></div>
+            <small>Practice stays in this tab. Save or edit the questions with their source passages.</small>
+            <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
+          </div>
+        </article>
+      </div>
+    <article id="sample-lesson" class="spread" aria-labelledby="lesson">
       <div class="paper" id="article-text">
         <div class="eyebrow"><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
         <h2 id="lesson">How HTTP caching works</h2>
@@ -46,13 +118,14 @@
         <small><a class="textlink" id="edit-quiz" href="studio.html?tutorial=auto">Edit these questions →</a></small>
       </div>
     </article>
-    <section class="install" id="install">
+    </section>
+    <section class="install" id="embed">
       <div><p class="eyebrow">For publishers</p><h2>One script.<br>Every article.</h2>
         <p>Paste this once in your site’s layout. It finds the main article and adds up to three questions after the text. No API key, server or question file.</p>
-        <a class="action" href="automatic-quizzes.html">How auto-generation works →</a></div>
+        <a class="action" href="automatic-quizzes.html">Read the publishing guide →</a></div>
       <div class="code">
         <h3>Automatic embed</h3>
-        <p>The script loads from GitHub Pages. Article text stays in the browser. You can also host the file yourself.</p>
+        <p id="hosting">The script loads from GitHub Pages. Article text stays in the browser. You can also host the file yourself.</p>
         <pre><code id="snippet">&lt;script defer src="https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js"&gt;&lt;/script&gt;</code></pre>
         <div class="row"><button id="copy-script" type="button">Copy script</button><a href="modern-quiz-auto.js" download>Download file ↓</a></div>
         <small id="copied" role="status"></small>
@@ -60,12 +133,13 @@
         <a href="https://github.com/XJTLUmedia/Modernblog/blob/master/docs/publishing.md">Integration guide ↗</a>
       </div>
     </section>
-    <section class="toolbar">
+    <section class="toolbar" id="extension">
       <div><p class="eyebrow">For readers</p><h2>Quiz the page you’re reading.</h2>
-      <p>Click the extension on an open article to practice. The extension runs on demand and uses the same local generator.</p></div>
+      <p>Open a page you can read and click the extension. It generates questions from the visible text, even when the site blocks URL imports.</p></div>
       <div><a class="action" href="modernblog-extension.zip" download>Download extension ↓</a>
-      <a class="textlink" href="https://github.com/XJTLUmedia/Modernblog/blob/master/docs/publishing.md#browser-extension">Chrome setup guide ↗</a></div>
+      <a class="textlink" href="walkthrough.mp4">Watch the walkthrough ↗</a>
+      <p>Unzip the download. Open chrome://extensions, turn on Developer mode, choose Load unpacked and select the extracted folder.</p></div>
     </section>
   </main>
-  <footer>ModernBlog · MIT <a href="licenses.txt">Licenses</a><a href="https://github.com/XJTLUmedia/Modernblog/issues/new?template=publisher-feedback.yml">Share feedback ↗</a></footer>
+  <footer>ModernBlog · MIT <a href="licenses.txt">Licenses</a><a href="extension-privacy.html">Extension privacy</a><a href="https://github.com/XJTLUmedia/Modernblog/issues/new?template=publisher-feedback.yml">Share feedback ↗</a></footer>
 </body></html>

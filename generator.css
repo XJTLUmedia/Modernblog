@@ -1,0 +1,95 @@
+/* Controls are scoped to the landing page. Hosted widgets keep their own styles. */
+[hidden] { display: none !important; }
+#install, #embed, #extension, #imported { scroll-margin-top: 20px; }
+.visually-hidden {
+  position: absolute; height: 1px; width: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.generator {
+  background: white; border: 1px solid var(--line); border-radius: 22px;
+  padding: clamp(20px, 2.5vw, 32px); margin-bottom: 26px;
+}
+.gen-heading, .gen-tabs, .gen-entry, .gen-sources, #link-policy, #recovery, .gen-actions {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.gen-heading { justify-content: space-between; }
+.gen-heading h2 { font-size: clamp(23px, 2.4vw, 32px); letter-spacing: -.045em; }
+.gen-heading .textlink, #install .gen-link { font-size: 14px; }
+.gen-tabs { gap: 18px; margin: 18px 0 12px; }
+.gen-tabs button, #install .gen-link {
+  background: none; border: none; padding: 4px 0; border-radius: 0;
+  font-weight: 600; color: var(--dim);
+}
+.gen-tabs button { border-bottom: 2px solid transparent; }
+.gen-tabs button:hover, #install .gen-link:hover, .gen-tabs button[aria-pressed="true"] {
+  border-color: var(--accent); color: var(--accent);
+}
+.gen-tabs button span { margin-left: 5px; }
+#install .gen-link { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.gen-entry { flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.gen-entry > div { flex: 1; min-width: 0; }
+.gen-entry input, .gen-entry textarea {
+  width: 100%; padding: 13px 15px; border-radius: 11px; line-height: 1.45;
+  border: 1px solid #c6c3d1; font-size: 16px; background: #fdfdfd; display: block;
+}
+.gen-entry textarea { resize: vertical; min-height: 116px; }
+.gen-entry button { min-height: 51px; }
+.gen-sources { margin: 14px 0 12px; font-size: 13px; color: var(--dim); gap: 8px; }
+.gen-sources span { margin-right: 4px; font-weight: 550; }
+.gen-sources button {
+  padding: 5px 11px; font-size: 13px; font-weight: 550; color: #51359f;
+  border: 1px solid #e1dafa; border-radius: 18px; background: #f7f5fe;
+}
+#link-policy, .gen-hint { font-size: 13px; color: var(--dim); line-height: 1.5; }
+#link-policy { align-items: flex-start; flex-wrap: nowrap; gap: 8px; width: fit-content; cursor: pointer; }
+#link-policy input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.gen-hint { margin-top: 12px; }
+.gen-help { margin-top: 10px; color: var(--dim); font-size: 13px; max-width: 78ch; }
+.gen-help summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content; }
+.gen-help p { margin-top: 8px; }
+.gen-help a { color: var(--accent); }
+#gen-status { overflow-wrap: anywhere; }
+#gen-status:not(:empty) { margin-top: 14px; font-size: 14px; color: #4b3299; font-weight: 580; }
+#gen-status[data-kind="error"] { color: #993327; }
+#recovery { margin-top: 14px; font-size: 14px; gap: 14px; }
+#recovery .action { padding: 10px 14px; }
+.gen-result .gen-heading { margin: 0 4px 13px; gap: 8px 18px; }
+#gen-credits { overflow-wrap: anywhere; }
+.imported-paper { min-width: 0; overflow-wrap: anywhere; padding: clamp(20px, 2.5vw, 34px); }
+.imported-paper h2 { font-size: clamp(25px, 2.3vw, 32px); margin: 0 0 7px; }
+.imported-paper .ref { margin: 0 0 8px; }
+#web-passages {
+  margin-top: 16px; overflow-y: auto; scrollbar-gutter: stable;
+  max-height: min(52vh, 475px); padding-right: 10px; border-radius: 5px;
+}
+#web-passages p { scroll-margin-block: 30px; }
+.gen-actions { margin-top: 14px; justify-content: center; gap: 15px; }
+.gen-actions button { padding: 8px 14px; }
+.gen-actions a { font-size: 14px; }
+.toolbar > div:last-child { max-width: 380px; min-width: 0; flex: 1 1 310px; }
+.toolbar div:last-child p { font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  #web-passages { max-height: 200px; }
+  .gen-tabs { margin: 13px 0 10px; }
+  .gen-sources { gap: 6px; }
+  .gen-sources button { font-size: 12px; }
+  .gen-heading { row-gap: 6px; }
+}
+@media (max-width: 590px) {
+  .generator { padding: 18px 16px; margin-bottom: 18px; }
+  .gen-entry { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .gen-entry button { min-height: 45px; }
+  .gen-tabs { gap: 14px; }
+  .gen-tabs button { font-size: 13px; }
+  .gen-sources span { width: 100%; }
+  .gen-sources button { padding: 5px 9px; }
+  #recovery { gap: 10px; align-items: flex-start; }
+  .gen-heading .textlink { font-size: 13px; }
+  .gen-result .demo { order: -1; border-radius: 25px 25px 0 0; }
+  .gen-actions { gap: 10px; }
+}
+@media (max-width: 350px) {
+  .gen-tabs { gap: 9px; }
+  .gen-tabs button { font-size: 12px; }
+  .gen-tabs button span { display: none; }
+}

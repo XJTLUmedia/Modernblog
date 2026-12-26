@@ -8,7 +8,10 @@ function showQuiz(automatic) {
   if (automatic) {
     el.dataset.source = '#article-text'
     el.dataset.id = 'modernblog-auto-cache'
-  } else el.setAttribute('src', 'cache.json')
+  } else {
+    el.dataset.source = '#article-text'
+    el.dataset.quiz = JSON.stringify(JSON.parse(document.getElementById('tutorial-data').textContent).quiz)
+  }
   document.getElementById('practice').replaceChildren(el)
   generated.setAttribute('aria-pressed', String(automatic))
   reviewed.setAttribute('aria-pressed', String(!automatic))
@@ -16,6 +19,10 @@ function showQuiz(automatic) {
 }
 generated.onclick = () => showQuiz(true)
 reviewed.onclick = () => showQuiz(false)
+if (location.hostname !== 'xjtlumedia.github.io') {
+  document.getElementById('snippet').textContent = '<script defer src="./modern-quiz-auto.js"></script>'
+  document.getElementById('hosting').textContent = 'Download the script and place it beside your article, or change the script path to match your site. Article text stays in the browser.'
+}
 document.getElementById('copy-script').onclick = async () => {
   const text = document.getElementById('snippet')
   const status = document.getElementById('copied')

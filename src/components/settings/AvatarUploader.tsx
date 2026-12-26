@@ -29,7 +29,7 @@ export function AvatarUploader({ user, onUpdate }: AvatarUploaderProps) {
     const [previewUrl, setPreviewUrl] = useState('')
     const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file')
 
-    const currentAvatar = user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`
+    const currentAvatar = user?.avatar ?? undefined
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0]
@@ -61,15 +61,14 @@ export function AvatarUploader({ user, onUpdate }: AvatarUploaderProps) {
 
                 const formData = new FormData()
                 formData.append('file', file)
-                formData.append('userId', user.id) // Ensure user ID is passed
 
                 const res = await fetch('/api/upload', {
                     method: 'POST',
                     body: formData
                 })
 
-                if (!res.ok) throw new Error("Upload failed")
                 const data = await res.json()
+                if (!res.ok) throw new Error(data.error || "Upload failed")
 
                 if (onUpdate) onUpdate(data.url)
 
@@ -82,15 +81,14 @@ export function AvatarUploader({ user, onUpdate }: AvatarUploaderProps) {
                 // URL Mode - Update Profile Directly via API
                 const formData = new FormData();
                 formData.append('avatarUrl', previewUrl);
-                formData.append('userId', user.id);
 
                 const res = await fetch('/api/upload', {
                     method: 'POST',
                     body: formData
                 });
 
-                if (!res.ok) throw new Error("Update failed");
                 const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Update failed");
 
                 if (onUpdate) onUpdate(data.url);
 
@@ -174,7 +172,7 @@ export function AvatarUploader({ user, onUpdate }: AvatarUploaderProps) {
                                 {uploadMode === 'file' ? (
                                     <div className="grid w-full max-w-sm items-center gap-1.5">
                                         <Label htmlFor="picture">Picture</Label>
-                                        <Input id="picture" type="file" accept="image/*" onChange={handleFileChange} />
+                                        <Input id="picture" type="file" accept="image/png,image/webp,image/jpeg,image/gif,image/avif" onChange={handleFileChange} />
                                     </div>
                                 ) : (
                                     <div className="space-y-2">

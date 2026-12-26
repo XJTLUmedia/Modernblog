@@ -1,3 +1,4 @@
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import Replicate from "replicate";
@@ -6,14 +7,16 @@ import { resolveApiKey } from "@/lib/api-keys";
 export async function POST(request: NextRequest) {
     try {
         const { prompt } = await request.json();
-        const userId = request.cookies.get('user_id')?.value;
+        const account = await verifyAuth(request)
+        if (!account) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
+        const userId = account.id
 
         if (!prompt) return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
 
         const replicateToken = await resolveApiKey(userId, 'REPLICATE_API_TOKEN');
 
         if (!replicateToken) {
-            return NextResponse.json({ error: "Server Configuration Error: Missing Replicate Token" }, { status: 500 });
+            return NextResponse.json({ error: "Server Configuration Error: Missing Replicate Token" }, { status: 503 });
         }
 
         const replicate = new Replicate({ auth: replicateToken });
@@ -50,8 +53,7 @@ export async function POST(request: NextRequest) {
 
         return NextResponse.json({ url: videoUrl });
 
-    } catch (error: any) {
-        console.error("AI Video Gen Error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch {
+        return NextResponse.json({ error: 'Provider request unavailable. Check your settings and retry.' }, { status: 503 })
     }
 }

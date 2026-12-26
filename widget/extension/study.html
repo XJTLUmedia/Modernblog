@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Article quiz · ModernBlog</title>
+  <link rel="icon" href="mark48.png">
+  <link rel="stylesheet" href="study.css">
+  <script src="study.js" defer></script>
+</head>
+<body>
+  <header><strong><img src="mark48.png" alt="" width="28" height="28">ModernBlog</strong>
+    <button type="button" id="refresh">Refresh</button>
+    <button type="button" id="close" aria-label="Close quiz" title="Close quiz">×</button>
+  </header>
+  <main>
+    <div class="source"><span id="count">Reading the article</span><span id="local">On this device</span></div>
+    <h1 id="heading">Article quiz</h1>
+    <div id="state" role="status">Looking for the visible article in the other tab…</div>
+    <div id="practice"></div>
+    <footer hidden id="actions">
+      <button type="button" id="save">Save draft with source passages</button>
+      <p>Progress stays in this browser. A saved draft includes the quoted passages.</p>
+    </footer>
+  </main>
+</body>
+</html>

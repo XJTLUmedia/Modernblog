@@ -16,6 +16,8 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaPath = path.join(__dirname, '..', 'prisma', 'schema.prisma');
+const environment = path.join(__dirname, '..', '.env');
+if (fs.existsSync(environment)) process.loadEnvFile(environment);
 
 function detectProvider() {
   // 1. Explicit override
@@ -59,13 +61,33 @@ function buildDatasourceBlock(provider) {
 }
 
 const provider = detectProvider();
-let schema = fs.readFileSync(schemaPath, 'utf8');
+// On Windows the schema engine can fail before it creates a missing SQLite file.
+// Only explicit migration runs may create a file. Never truncate an existing one.
+if (provider === 'sqlite' && process.argv.includes('--prepare-sqlite')) {
+  const url = process.env.DATABASE_URL || '';
+  const address = url.split('?')[0];
+  if (!address.startsWith('file:') || !address.slice(5) || address === 'file::memory:')
+    throw new Error('Set DATABASE_URL to a persistent SQLite file before migrating.');
+  const filename = address.startsWith('file://')
+    ? fileURLToPath(address)
+    : path.resolve(path.dirname(schemaPath), address.slice(5));
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  try {
+    fs.closeSync(fs.openSync(filename, 'wx', 0o600));
+  } catch (error) {
+    if (error.code !== 'EEXIST' || !fs.statSync(filename).isFile()) throw error;
+  }
+}
+const original = fs.readFileSync(schemaPath, 'utf8');
 
 // Replace the datasource block
-schema = schema.replace(
+const schema = original.replace(
   /datasource\s+db\s*\{[^}]+\}/,
   buildDatasourceBlock(provider)
 );
 
-fs.writeFileSync(schemaPath, schema, 'utf8');
+if (original !== schema) {
+  if (process.argv.includes('--runtime')) throw new Error('Use an image built for this database provider.');
+  fs.writeFileSync(schemaPath, schema, 'utf8');
+}
 console.log(`✅ Prisma provider set to: ${provider}`);

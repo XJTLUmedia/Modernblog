@@ -1,10 +1,11 @@
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/prisma'
 
 // GET /api/user/activity - Get recent activity for the current user
 export async function GET(request: NextRequest) {
     try {
-        const userId = request.cookies.get('user_id')?.value
+        const userId = (await verifyAuth(request))?.id
 
         if (!userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest) {
 
         // 1. Fetch recent comments
         const comments = await db.comment.findMany({
-            where: { authorId: userId },
+            where: { authorId: userId, OR: [{ postId: null }, { post: {published: true} }] },
             take: 10,
             orderBy: { createdAt: 'desc' },
             include: {
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
 
         // 2. Fetch recent reactions
         const reactions = await db.reaction.findMany({
-            where: { authorId: userId },
+            where: { authorId: userId, post: {published: true} },
             take: 10,
             orderBy: { createdAt: 'desc' },
             include: {

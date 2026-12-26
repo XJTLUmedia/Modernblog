@@ -47,6 +47,18 @@ model User {
   badges            UserBadge[]
   bookmarks         Bookmark[]
   aiArtifacts       AIArtifact[]
+  sessions          Session[]
+}
+
+// Auth.js receives the lookup digest. Only the browser holds the bearer token.
+model Session {
+  sessionToken String   @id
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expires])
 }
 
 // Site-wide configuration and feature toggles
@@ -97,6 +109,7 @@ model Post {
   // Analytics
   viewCount        Int        @default(0)
   likeCount        Int        @default(0)
+  revision         Int        @default(0)
 
   // Timestamps
   publishedAt      DateTime?

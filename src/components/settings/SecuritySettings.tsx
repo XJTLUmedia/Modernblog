@@ -1,19 +1,46 @@
 'use client'
 
-import { useState } from 'react'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState, useEffect } from 'react'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Lock, Smartphone, Laptop, AlertTriangle, Key } from 'lucide-react'
+import { Lock, Key } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 
 export function SecuritySettings() {
     const { toast } = useToast()
-    const [twoFactor, setTwoFactor] = useState(false)
+    const [others, setOthers] = useState<number | null>(null)
+    const [busy, setBusy] = useState(false)
+    const [status, setStatus] = useState('')
+    const endpoint = '/api/user/security/sessions'
+
+    useEffect(() => {
+        const controller = new AbortController()
+        fetch(endpoint, { cache: 'no-store', signal: controller.signal })
+            .then(async response => {
+                if (!response.ok) throw new Error()
+                const { others } = await response.json()
+                if (!controller.signal.aborted) setOthers(others)
+            })
+            .catch(() => { if (!controller.signal.aborted) setStatus('Unable to load sessions.') })
+        return () => controller.abort()
+    }, [])
+
+    async function revokeOthers() {
+        setBusy(true)
+        try {
+            const response = await fetch(endpoint, { method: 'DELETE' })
+            if (!response.ok) throw new Error()
+            setOthers((await response.json()).others)
+            setStatus('Other sessions signed out.')
+        } catch {
+            setStatus('Unable to sign out other sessions. Please try again.')
+        } finally {
+            setBusy(false)
+        }
+    }
 
     const { user } = useAuth()
 
@@ -22,9 +49,9 @@ export function SecuritySettings() {
         return null // Or loading spinner, handled by parent usually
     }
 
-    const handlePasswordUpdate = async (e: React.FormEvent) => {
+    const handlePasswordUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
-        // Get values from form inputs (using ids)
+        const form = e.currentTarget
         const currentPassword = (document.getElementById('current') as HTMLInputElement).value
         const newPassword = (document.getElementById('new') as HTMLInputElement).value
         const confirmPassword = (document.getElementById('confirm') as HTMLInputElement).value
@@ -34,11 +61,12 @@ export function SecuritySettings() {
             return
         }
 
+        setBusy(true)
         try {
             const res = await fetch('/api/user/security/password', {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    userId: user?.id,
                     currentPassword,
                     newPassword
                 })
@@ -49,12 +77,17 @@ export function SecuritySettings() {
                 throw new Error(data.error || "Failed")
             }
 
+            form.reset()
+            setOthers(0)
+            setStatus("Password changed. Other sessions signed out.")
             toast({
                 title: "Password updated",
                 description: "Your password has been changed successfully.",
             })
         } catch (error: any) {
             toast({ title: "Error", description: error.message, variant: "destructive" })
+        } finally {
+            setBusy(false)
         }
     }
 
@@ -81,77 +114,35 @@ export function SecuritySettings() {
                         <div className="grid gap-4">
                             <div className="space-y-2">
                                 <Label htmlFor="current">Current Password</Label>
-                                <Input id="current" type="password" />
+                                <Input id="current" autoComplete="current-password" type="password" required />
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="new">New Password</Label>
-                                    <Input id="new" type="password" />
+                                    <Input id="new" type="password" autoComplete="new-password" required />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="confirm">Confirm New Password</Label>
-                                    <Input id="confirm" type="password" />
+                                    <Input id="confirm" type="password" autoComplete="new-password" required />
                                 </div>
                             </div>
                         </div>
                         <div className="flex justify-end">
-                            <Button type="submit" variant="outline" size="sm" className="gap-2">
+                            <Button type="submit" disabled={busy} variant="outline" size="sm" className="gap-2">
                                 <Key className="h-4 w-4" />
                                 Update Password
                             </Button>
                         </div>
                     </form>
 
-                    <div className="my-6 border-t" />
-
-                    {/* 2FA */}
-                    <div className="flex items-center justify-between space-x-2">
-                        <div className="flex gap-3 items-start">
-                            <Smartphone className="h-5 w-5 text-muted-foreground mt-0.5" />
-                            <div className="space-y-0.5">
-                                <Label className="text-base">Two-Factor Authentication (2FA)</Label>
-                                <p className="text-sm text-muted-foreground">
-                                    Add an extra layer of security to your account.
-                                </p>
-                            </div>
-                        </div>
-                        <Switch
-                            checked={twoFactor}
-                            onCheckedChange={setTwoFactor}
-                        />
-                    </div>
+                    <section className="space-y-3 border-t pt-6">
+                        <h3 className="font-medium">Other sessions</h3>
+                        {others !== null && <p>Active sessions on other browsers or devices · {others}</p>}
+                        <p role="status">{status}</p>
+                        <Button variant="outline" disabled={busy || others === 0} onClick={revokeOthers}>Sign out other sessions</Button>
+                    </section>
                 </CardContent>
             </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-lg">Active Sessions</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-green-500/5 border-green-200">
-                            <div className="flex items-center gap-3">
-                                <Laptop className="h-5 w-5 text-green-600" />
-                                <div>
-                                    <p className="font-medium text-sm">Current Session</p>
-                                    <p className="text-xs text-muted-foreground">Active Now</p>
-                                </div>
-                            </div>
-                            <span className="text-xs font-semibold text-green-600 bg-green-100 px-2 py-0.5 rounded-full">Active</span>
-                        </div>
-
-                    </div>
-                </CardContent>
-            </Card>
-
-            <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>Danger Zone</AlertTitle>
-                <AlertDescription className="flex items-center justify-between mt-2">
-                    <span>Permanently delete your account and all of your content.</span>
-                    <Button variant="destructive" size="sm">Delete Account</Button>
-                </AlertDescription>
-            </Alert>
         </div>
     )
 }

@@ -1,10 +1,10 @@
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
     try {
-        const { searchParams } = new URL(request.url);
-        const userId = searchParams.get("userId");
+        const userId = (await verifyAuth(request))?.id
 
         if (!userId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -1,5 +1,36 @@
 # Publishing with ModernBlog
 
+## Local packages
+
+Extract the widget ZIP before opening `index.html`. The tutorial, both quiz modes and the editor work directly from the extracted files. For a self-hosted installation, download the script beside the embed and copy both to the target site. Locally built pages default to their bundled scripts. Links to GitHub Pages and the tagged release point to the published version, which can differ from your checkout.
+
+## Generate a quiz from a link
+
+Open the [automatic quiz generator](https://xjtlumedia.github.io/Modernblog/#install), enter the public HTTPS address of an article, and choose **Generate quiz**. Read the extracted text beside the questions. Drag the divider or focus it and use the arrow keys. Enter resets the width. Narrow windows stack the two panes. After checking an answer, choose **Find in article** to see the matching passage. **Open original article** takes you to the publisher.
+
+| Source | How ModernBlog reads it |
+| --- | --- |
+| English MDN articles | The [MDN source repository](https://github.com/mdn/content) on GitHub, with a copy on [jsDelivr](https://www.jsdelivr.com/) if the source host is unavailable. |
+| Wikipedia, Wikibooks, Wikisource and Wikivoyage | The relevant language edition’s [article API](https://www.mediawiki.org/wiki/API:Parsing_wikitext). |
+| GitHub | A public repository’s root README.md or a linked Markdown or text file through raw GitHub or its [contents API](https://docs.github.com/en/rest/repos/contents). |
+| Hugging Face | The public Markdown file in the [official blog repository](https://github.com/huggingface/blog) for a top-level blog post. |
+| DEV and WordPress.com | The [Forem API](https://developers.forem.com/api/v1) or the [public post endpoint](https://developer.wordpress.com/docs/api/1.1/get/sites/%24site/posts/slug%3A%24post_slug/). |
+| Stack Overflow | The linked answer or, for a question URL, the [highest-voted answer](https://api.stackexchange.com/docs/answers-on-questions). The source link points to that answer. |
+| Hacker News | The [official item API](https://github.com/HackerNews/API) for the numeric ID in the link. A link-only post needs the linked article. |
+| Bluesky | The public [Bluesky API](https://docs.bsky.app/docs/advanced-guides/api-directory) for the selected post, excluding replies. |
+| Mastodon.social | The [public status endpoint](https://docs.joinmastodon.org/methods/statuses/#get) for the selected account and post. Use the original page for posts behind a content warning. |
+| Other sites | The browser requests HTML, Markdown or text directly. Some sites limit [cross-origin access](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) or need JavaScript to display the article. |
+
+URL imports contact the source or its public content provider without sending site cookies or a referrer. Use a public link. Pages with restricted access, redirects, very large documents and temporary service limits can prevent import. Remove unnecessary query parameters to use the public source integrations.
+
+**Optional reader.** Turn on **Use Jina Reader** before generating or use the one-time retry after a browser read failure. This sends the public article URL to [Jina Reader](https://jina.ai/reader/), which retrieves the page. The option starts off. Links with query strings are excluded. Never submit a private link or access token. The browser generates and checks questions locally.
+
+**Already reading a page?** Click the [extension](#browser-extension) on the open article. It works with the visible text, including on many sites that block cross-site imports. Use **Save draft with source passages** there and **Open file** in the generator. You can also open your own HTML, text or Markdown file, or paste the article. Files and pasted text are processed locally. The page accepts files up to 2 MiB and Markdown or plain text up to 500,000 characters.
+
+**Keep the result.** Imported quizzes use temporary practice sessions. **Edit this quiz** transfers just the questions and cited paragraphs to another tab on the same site. **Save draft** saves them to JSON. For offline use, open the saved file in the generator or editor. Protect saved files and respect the source’s permissions before publishing excerpts.
+
+The importer belongs to the generator page. The one-script embed and the extension do not send the article to a reader service.
+
 ## Automatic generation
 
 Install once in the page layout for the articles you want to cover.
@@ -32,14 +63,21 @@ For a specific placement, include the automatic script and place a `<modern-quiz
 
 ## Browser extension
 
-The [extension ZIP](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) is an unpacked development release for Chromium. It has no store listing or automatic updates.
+The [extension ZIP](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) is a development build for Chromium. Unpacked installations do not update automatically. Read the [extension privacy policy](https://xjtlumedia.github.io/Modernblog/extension-privacy.html).
 
 1. Unzip the download to a folder you can keep. The folder should contain `manifest.json`.
 2. Open `chrome://extensions` in Chrome. Enable Developer mode, choose **Load unpacked** and select that folder. Managed browsers can restrict this.
-3. Open an ordinary HTTP or HTTPS article, click **ModernBlog · Quiz this article** in the extensions menu and scroll to the quiz if needed. Click again to focus the existing quiz.
-4. Use **Save draft with source passages** to review the article’s questions in the editor, or **Close quiz** to remove the injected panel. On a site with a pre-existing ModernBlog quiz, the extension jumps to that quiz instead.
+3. Open the original article. Sign in or complete the site’s verification if needed. Wait until you can read the article and click **ModernBlog · Quiz this article**. If the page includes a ModernBlog quiz, the extension takes you to it.
+4. In a compatible [split view](https://developer.chrome.com/blog/split-view-api-extensions), the quiz opens on the left and the original tab stays on the right. Older browsers, pinned tabs and some groups use a panel on the page. Narrow windows can place the panel below the article. **Hide quiz** and **Show quiz** change the on-page layout.
+5. After grading, choose **Find in article** to highlight the source. **Refresh** reads the visible text again. Use **Save draft with source passages** for the editor. **Close quiz** stops observation and leaves the original open.
 
-The extension requests [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) and [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) only. It runs packaged code in the active page after a click. It cannot run on protected browser pages. The page can see the quiz and its local storage. Browser policies can prevent injection. Draft downloads contain excerpts, so treat them like the original article. Share only material you are allowed to share.
+### Signed-in articles and changing pages
+
+ModernBlog reads the open page as you see it. When a publication reveals new paragraphs in the same document, the quiz refreshes automatically. After a full navigation or a sign-in redirect, click the extension on the article again if necessary. A visible preview can only produce questions about that preview. Posts made of links, short questions, screenshots or video may lack enough text. Page permissions, closed frames and human verification can also prevent reading. Never send a private or subscriber URL to an external reader.
+
+The extension requests [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) and [scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting) only. It loads packaged code after a click. A native split uses a local extension page and an isolated script in the selected tab. The on-page panel uses the site’s storage and can be seen by its scripts. Treat downloaded drafts like the original article.
+
+The heading and opening passage identify the article. A change to either can start a new schedule. The split tab and the on-page panel store progress separately. Use **Reset progress** on the results or welcome screen to clear the current schedule. Site data can contain records from previous versions.
 
 ## Static HTML and Markdown
 

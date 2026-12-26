@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #261e3b; background: #f7f5ff; font: 15px/1.5 system-ui,sans-serif; }
+header, header strong, .source { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+header { background: white; padding: 14px 20px; border-bottom: 1px solid #e1dceb; }
+header strong { font-size: 19px; margin-right: auto; letter-spacing: -.8px; }
+button { font: 600 13px/1.55 system-ui,sans-serif; color: #4c2aad; cursor: pointer; background: #f2edff; border: 1px solid #e5dcfb; border-radius: 10px; padding: 7px 12px; }
+button:hover { background: #e5ddfa; }
+button:focus-visible { outline: 3px solid #5734c7; outline-offset: 3px; }
+#close { font-size: 21px; line-height: 1; padding: 6px 10px 8px; }
+main { margin: 0 auto; max-width: 710px; padding: clamp(15px, 5vw, 36px); }
+.source { justify-content: space-between; font: 650 12px/1.55 system-ui,sans-serif; color: #59439f; }
+#local { color: #236d54; }
+h1 { margin: 9px 0 18px; font-size: clamp(22px, 4.5vw, 33px); line-height: 1.13; letter-spacing: -.04em; overflow-wrap: anywhere; }
+#state:not(:empty) { margin: 0 0 16px; padding: 12px 15px; color: #453969; border-radius: 11px; background: #ede8fd; font-size: 14px; }
+footer { text-align: center; margin-top: 19px; }
+footer button { background: white; }
+footer p { font-size: 13px; color: #5f5875; }
+modernblog-practice { display: block; }

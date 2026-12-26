@@ -1,212 +1,73 @@
+import { practiceSettings } from '@/lib/practice-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { verifyAuth } from '@/lib/auth'
+import { postSlug } from '@/lib/post-slug'
+import { discussion } from '@/lib/public-comments'
+import { writePost, deletePost } from '@/lib/post-writes'
 
-// Helper to normalize slugs consistently across the app
-const normalizeSlug = (s: string) => s.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\s-]+/g, '')
-
-// GET /api/posts - Get all posts or a specific post by slug
 export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const slug = searchParams.get('slug')
-    const published = searchParams.get('published')
-    const featured = searchParams.get('featured')
-    const limit = searchParams.get('limit')
-    const tag = searchParams.get('tag')
-
-    if (slug) {
-      const targetSlug = normalizeSlug(slug)
-
-      // 1. Try fetching directly
-      let post = await prisma.post.findUnique({
-        where: { slug: targetSlug },
-        include: {
-          author: { select: { id: true, name: true } },
-          tags: { include: { tag: true } },
-          comments: {
-            where: { parentId: null },
-            include: {
-              author: { select: { id: true, name: true } },
-              replies: { include: { author: { select: { id: true, name: true } } } }
-            },
-            orderBy: { createdAt: 'desc' }
-          },
-          reactions: true // Fetching raw reactions to group in JS for SQLite compatibility
-        }
-      })
-
-      // 2. Case-insensitive fallback for SQLite
-      // Note: SQLite doesn't natively support 'mode: insensitive' in Prisma.
-      if (!post) {
-        const matchingPost = await (prisma.post as any).findFirst({
-          where: { slug: targetSlug },
-          include: {
-            author: { select: { id: true, name: true } },
-            tags: { include: { tag: true } },
-            comments: {
-              where: { parentId: null },
-              include: {
-                author: { select: { id: true, name: true } },
-                replies: { include: { author: { select: { id: true, name: true } } } }
-              }
-            },
-            reactions: true
-          }
-        })
-        post = matchingPost
-      }
-
-      if (!post) {
-        return NextResponse.json({ error: 'Post not found' }, { status: 404 })
-      }
-
-      // 3. Update view count (fire and forget or await)
-      await prisma.post.update({
-        where: { id: post.id },
-        data: { viewCount: { increment: 1 } }
-      })
-
-      // 4. Format reactions manually for consistent structure
-      const reactionCounts = post.reactions.reduce((acc: any, curr: any) => {
-        acc[curr.emoji] = (acc[curr.emoji] || 0) + 1
-        return acc
-      }, {})
-
-      const formattedReactions = Object.entries(reactionCounts).map(([emoji, count]) => ({
-        emoji,
-        count
-      }))
-
-      return NextResponse.json({
-        ...post,
-        reactions: formattedReactions
-      })
-    }
-
-    // LIST VIEW
-    const where: any = {}
-    if (published === 'true') where.published = true
-    if (featured === 'true') where.featured = true
-    if (tag) {
-      where.tags = { some: { tag: { slug: tag } } }
-    }
-
-    const posts = await prisma.post.findMany({
-      where,
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        excerpt: true,
-        coverImage: true,
-        readingTime: true,
-        viewCount: true,
-        published: true,
-        featured: true,
-        publishedAt: true,
-        createdAt: true,
-        updatedAt: true,
+  const params = request.nextUrl.searchParams
+  const slug = params.get('slug')
+  const featured = params.get('featured') === 'true'
+  const tag = params.get('tag')
+  const limit = params.get('limit')
+  const headers = { 'Cache-Control': 'private, no-store' }
+  if (slug !== null) {
+    const user = await verifyAuth(request)
+    const post = await prisma.post.findFirst({
+      where: {
+        slug: { in: [slug.trim(), postSlug(slug)] },
+        ...(user?.isAdmin ? {} : { published: true }),
+      },
+      include: {
         author: { select: { id: true, name: true } },
-        tags: { select: { tag: true } }
+        tags: { include: { tag: true } },
+        comments: { where: { parentId: null }, select: discussion, orderBy: { createdAt: 'desc' } },
+        reactions: { select: { emoji: true, authorId: true } },
       },
-      orderBy: published === 'true' ? { publishedAt: 'desc' } : { updatedAt: 'desc' },
-      take: limit ? parseInt(limit) : undefined
     })
-
-    return NextResponse.json(posts)
-  } catch (error) {
-    console.error('Error fetching posts:', error)
-    return NextResponse.json({ error: 'Failed to fetch posts' }, { status: 500 })
+    if (!post) return NextResponse.json({ error: 'Post not found.' }, { status: 404, headers })
+    const { reactions, recallQuestions, ...article } = post
+    const counts = new Map<string, number>()
+    for (const r of reactions) counts.set(r.emoji, (counts.get(r.emoji) ?? 0) + 1)
+    if (post.published) {
+      const view = await prisma.post.updateMany({
+        where: { id: post.id, revision: post.revision, published: true },
+        data: { viewCount: { increment: 1 }, updatedAt: post.updatedAt },
+      })
+      if (!view.count) return NextResponse.json({ error: 'Post changed. Reload the page.' }, { status: 409, headers })
+      article.viewCount++
+    }
+    const bookmarked = user ? !!(await prisma.bookmark.findUnique({
+      where: { userId_postId: { userId: user.id, postId: post.id } }, select: { id: true },
+    })) : false
+    return NextResponse.json({
+      ...article, ...await practiceSettings(recallQuestions), bookmarked, likeCount: counts.get('❤️') ?? 0,
+      liked: reactions.some(r => r.authorId === user?.id && r.emoji === '❤️'),
+      reactions: Array.from(counts, ([emoji, count]) => ({ emoji, count })),
+    }, { headers })
   }
+  if (limit !== null && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 1000))
+    return NextResponse.json({ error: 'Limit must be between 1 and 1000.' }, { status: 400 })
+  const posts = await prisma.post.findMany({
+    where: {
+      published: true,
+      ...(featured ? { featured: true } : {}),
+      ...(tag ? { tags: { some: { tag: { slug: tag } } } } : {}),
+    },
+    select: {
+      id: true, title: true, slug: true, excerpt: true, coverImage: true,
+      readingTime: true, viewCount: true, published: true, featured: true,
+      publishedAt: true, createdAt: true, updatedAt: true,
+      author: { select: { id: true, name: true } }, tags: { select: { tag: true } },
+    },
+    orderBy: { publishedAt: 'desc' },
+    take: limit === null ? undefined : Number(limit),
+  })
+  return NextResponse.json(posts)
 }
 
-// POST /api/posts - Create a new post
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json()
-    const { title, excerpt, content, coverImage, published, featured, authorId, tags } = body
-
-    // Ensure slug is generated correctly if not provided or to ensure format
-    const slug = body.slug ? normalizeSlug(body.slug) : normalizeSlug(title)
-
-    const wordCount = content?.split(/\s+/).length || 0
-    const readingTime = Math.ceil(wordCount / 200)
-
-    const post = await prisma.post.create({
-      data: {
-        title,
-        slug,
-        excerpt,
-        content,
-        coverImage,
-        published: !!published,
-        featured: !!featured,
-        readingTime,
-        authorId,
-        publishedAt: published ? new Date() : null,
-        tags: tags ? {
-          create: tags.map((tagSlug: string) => ({
-            tag: { connect: { slug: tagSlug } }
-          }))
-        } : undefined
-      },
-      include: { author: true, tags: { include: { tag: true } } }
-    })
-
-    return NextResponse.json(post, { status: 201 })
-  } catch (error) {
-    console.error('Error creating post:', error)
-    return NextResponse.json({ error: 'Failed to create post' }, { status: 500 })
-  }
-}
-
-// PUT /api/posts - Update a post
-export async function PUT(request: NextRequest) {
-  try {
-    const body = await request.json()
-    const { id, title, excerpt, content, coverImage, published, featured, tags } = body
-
-    const wordCount = content?.split(/\s+/).length || 0
-    const readingTime = Math.ceil(wordCount / 200)
-
-    // Get current state to check publishing status
-    const currentPost = await prisma.post.findUnique({ where: { id } })
-
-    const post = await prisma.post.update({
-      where: { id },
-      data: {
-        title,
-        excerpt,
-        content,
-        coverImage,
-        published,
-        featured,
-        readingTime,
-        // Only set publishedAt if it's being published for the first time
-        publishedAt: published && !currentPost?.published ? new Date() : undefined,
-      },
-      include: { author: true, tags: { include: { tag: true } } }
-    })
-
-    return NextResponse.json(post)
-  } catch (error) {
-    console.error('Error updating post:', error)
-    return NextResponse.json({ error: 'Failed to update post' }, { status: 500 })
-  }
-}
-
-// DELETE /api/posts - Delete a post
-export async function DELETE(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const id = searchParams.get('id')
-
-    if (!id) return NextResponse.json({ error: 'Post ID is required' }, { status: 400 })
-
-    await prisma.post.delete({ where: { id } })
-    return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error('Error deleting post:', error)
-    return NextResponse.json({ error: 'Failed to delete post' }, { status: 500 })
-  }
-}
+export const POST = (request: NextRequest) => writePost(request, false)
+export const PUT = (request: NextRequest) => writePost(request, false)
+export const DELETE = (request: NextRequest) => deletePost(request, false)

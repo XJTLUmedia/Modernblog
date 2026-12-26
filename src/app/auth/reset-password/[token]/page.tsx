@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { ArrowLeft, Loader2, CheckCircle, Eye, EyeOff, KeyRound, ArrowRight, ShieldCheck, XCircle } from 'lucide-react'
@@ -21,14 +21,8 @@ export default function ResetPasswordPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    // Check if token exists in params
-    if (!params?.token) {
-      setError('Invalid or missing reset token')
-    }
-  }, [params])
+  const [submitError, setError] = useState('')
+  const error = params?.token ? submitError : 'Invalid or missing reset token'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -41,8 +35,8 @@ export default function ResetPasswordPage() {
       return
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters')
       setLoading(false)
       return
     }
@@ -171,7 +165,7 @@ export default function ResetPasswordPage() {
                               onChange={(e) => setPassword(e.target.value)}
                               required
                               disabled={loading}
-                              minLength={6}
+                              minLength={8}
                               className="pl-4 pr-12 h-14 bg-muted/30 border-2 border-muted hover:border-primary/50 focus-visible:ring-primary/20 rounded-2xl transition-all font-medium"
                             />
                             <button
@@ -199,7 +193,7 @@ export default function ResetPasswordPage() {
                               onChange={(e) => setConfirmPassword(e.target.value)}
                               required
                               disabled={loading}
-                              minLength={6}
+                              minLength={8}
                               className="pl-4 pr-12 h-14 bg-muted/30 border-2 border-muted hover:border-primary/50 focus-visible:ring-primary/20 rounded-2xl transition-all font-medium"
                             />
                             <button

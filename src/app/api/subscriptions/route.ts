@@ -1,177 +1,56 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/prisma'
+import { verifyAuth } from '@/lib/auth'
 import { sendEmail } from '@/lib/email'
+import { z } from 'zod'
 
-// GET /api/subscriptions - Get all subscriptions or user's subscription
+const deny = () => NextResponse.json({ error: 'Sign in to manage your own subscription.' }, { status: 401 })
+const notFound = () => NextResponse.json({ error: 'Subscription not found.' }, { status: 404 })
+
 export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const email = searchParams.get('email')
-
-    // If email provided, get specific user's subscription
-    if (email) {
-      const subscription = await db.subscription.findUnique({
-        where: { email }
-      })
-
-      if (!subscription) {
-        return NextResponse.json(
-          { error: 'Subscription not found' },
-          { status: 404 }
-        )
-      }
-
-      return NextResponse.json(subscription)
-    }
-
-    // Otherwise, get all subscriptions (for admin)
-    const subscriptions = await db.subscription.findMany({
-      where: { isActive: true },
-      orderBy: { createdAt: 'desc' }
-    })
-
-    return NextResponse.json(subscriptions)
-  } catch (error) {
-    console.error('Get subscriptions error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get subscriptions' },
-      { status: 500 }
-    )
+  const user = await verifyAuth(request)
+  if (!user) return deny()
+  const email = request.nextUrl.searchParams.get('email')?.trim().toLowerCase()
+  if (email) {
+    if (!user.isAdmin && user.email !== email) return notFound()
+    const subscription = await db.subscription.findFirst({ where: { email, ...(user.isAdmin ? {} : { userId: user.id }) } })
+    return subscription ? NextResponse.json(subscription) : notFound()
   }
+  if (!user.isAdmin) return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 })
+  return NextResponse.json(await db.subscription.findMany({ where: { isActive: true }, orderBy: { createdAt: 'desc' } }))
 }
 
-// POST /api/subscriptions - Create new subscription
+const preferences = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  categories: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
+  frequency: z.enum(['immediate','daily','weekly','monthly']).default('immediate'),
+})
+
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json()
-    const { email, categories, frequency } = body
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email is required' },
-        { status: 400 }
-      )
-    }
-
-    // Check if user exists
-    const user = await db.user.findUnique({
-      where: { email }
-    })
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
-    }
-
-    // Check if already subscribed
-    const existingSubscription = await db.subscription.findFirst({
-      where: {
-        email,
-        isActive: true
-      }
-    })
-
-    if (existingSubscription) {
-      return NextResponse.json(
-        { error: 'Email is already subscribed' },
-        { status: 409 }
-      )
-    }
-
-    // Create subscription
-    const subscription = await db.subscription.create({
-      data: {
-        email,
-        userId: user.id,
-        frequency: frequency || 'immediate',
-        categories: categories || [],
-        isActive: true
-      }
-    })
-
-    // Send welcome email
-    await sendEmail({
-      to: email,
-      subject: 'Welcome to our newsletter!',
-      content: `
-        <h1>Thanks for subscribing!</h1>
-        <p>You'll now receive updates about new ${categories?.join(', ') || 'content'}.</p>
-        <p>Frequency: ${frequency}</p>
-      `
-    })
-
-    return NextResponse.json({
-      success: true,
-      message: 'Successfully subscribed to new posts',
-      subscription
-    }, { status: 201 })
-  } catch (error) {
-    console.error('Subscribe error:', error)
-    return NextResponse.json(
-      { error: 'Failed to create subscription' },
-      { status: 500 }
-    )
-  }
+  const user = await verifyAuth(request)
+  if (!user) return deny()
+  const parsed = preferences.safeParse(await request.json().catch(() => null))
+  if (!parsed.success || parsed.data.email !== user.email)
+    return NextResponse.json({ error: 'Use the email for your signed-in account and valid preferences.' }, { status: 400 })
+  const { email, frequency, categories } = parsed.data
+  const row = await db.subscription.findUnique({ where: { email } })
+  if (row?.isActive) return NextResponse.json({ error: 'Already subscribed.' }, { status: 409 })
+  const fields = { userId: user.id, frequency, categories: JSON.stringify([...new Set(categories)]), isActive: true, unsubscribedAt: null }
+  const subscription = await db.subscription.upsert({ where: { email }, update: fields, create: { email, ...fields } })
+  const mail = await sendEmail({ to: email, subject: 'Subscribed to ModernBlog', content: '<p>Your subscription is active.</p>' })
+  return NextResponse.json({ success: true, subscription, emailSent: mail.success }, { status: 201 })
 }
 
-// DELETE /api/subscriptions - Unsubscribe or delete subscription
 export async function DELETE(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const email = searchParams.get('email')
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email is required' },
-        { status: 400 }
-      )
-    }
-
-    const subscription = await db.subscription.findFirst({
-      where: {
-        email,
-        isActive: true
-      }
-    })
-
-    if (!subscription) {
-      return NextResponse.json(
-        { error: 'Active subscription not found' },
-        { status: 404 }
-      )
-    }
-
-    // Mark as inactive instead of deleting
-    await db.subscription.update({
-      where: { id: subscription.id },
-      data: {
-        isActive: false,
-        unsubscribedAt: new Date()
-      }
-    })
-
-    // Send confirmation email
-    await sendEmail({
-      to: email,
-      subject: 'Unsubscribed from newsletter',
-      content: `
-        <h1>We're sorry to see you go</h1>
-        <p>You have been successfully unsubscribed from our updates.</p>
-        <p>You can resubscribe anytime by visiting our site.</p>
-      `
-    })
-
-    return NextResponse.json({
-      success: true,
-      message: 'Successfully unsubscribed'
-    })
-  } catch (error) {
-    console.error('Unsubscribe error:', error)
-    return NextResponse.json(
-      { error: 'Failed to unsubscribe' },
-      { status: 500 }
-    )
-  }
+  const user = await verifyAuth(request)
+  if (!user) return deny()
+  const email = request.nextUrl.searchParams.get('email')?.trim().toLowerCase()
+  if (!email || (!user.isAdmin && user.email !== email)) return notFound()
+  const changed = await db.subscription.updateMany({
+    where: { email, isActive: true, ...(user.isAdmin ? {} : { userId: user.id }) },
+    data: { isActive: false, unsubscribedAt: new Date() },
+  })
+  if (!changed.count) return notFound()
+  const mail = await sendEmail({ to: email, subject: 'Unsubscribed from ModernBlog', content: '<p>Your subscription is inactive.</p>' })
+  return NextResponse.json({ success: true, emailSent: mail.success })
 }

@@ -1,93 +1,64 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { verifyAuth } from "@/lib/auth";
+import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { verifyAuth } from '@/lib/auth'
+import { keySecret, legacyKeys, readKeys, sealKeys, supportedKey, supportedKeys } from '@/lib/api-keys'
+import { prisma } from '@/lib/prisma'
 
-const ALLOWED_KEYS = [
-    'OPENAI_API_KEY',
-    'GEMINI_API_KEY',
-    'GOOGLE_API_KEY',
-    'GOOGLE_CX',
-    'REPLICATE_API_TOKEN',
-    'GOOGLE_CLIENT_ID',
-    'GOOGLE_CLIENT_SECRET',
-    'GOOGLE_REDIRECT_URI',
-] as const;
+const headers = { 'Cache-Control': 'private, no-store' }
+const error = (error: string, status: number) => NextResponse.json({ error }, { status, headers })
+const get = (id: string) => prisma.user.findUnique({ where: { id }, select: { apiKeys: true } })
 
 export async function GET(request: NextRequest) {
-    const user = await verifyAuth(request);
-    if (!user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const userData = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { apiKeys: true }
-    });
-
-    if (userData?.apiKeys) {
-        const parsed = JSON.parse(userData.apiKeys);
-        // Return masked keys for display (only show last 4 chars)
-        const masked: Record<string, string> = {};
-        for (const key of ALLOWED_KEYS) {
-            if (parsed[key]) {
-                const val = parsed[key] as string;
-                masked[key] = val.length > 4
-                    ? '•'.repeat(val.length - 4) + val.slice(-4)
-                    : '•'.repeat(val.length);
-            } else {
-                masked[key] = '';
-            }
-        }
-        return NextResponse.json(masked);
-    }
-
-    // Return empty defaults
-    const defaults: Record<string, string> = {};
-    for (const key of ALLOWED_KEYS) {
-        defaults[key] = '';
-    }
-    return NextResponse.json(defaults);
+  const user = await verifyAuth(request)
+  if (!user) return error('Sign in first.', 401)
+  const row = await get(user.id)
+  if (!row) return error('Account unavailable.', 404)
+  try {
+    const keys = await readKeys(user.id, row.apiKeys, true)
+    const masked = Object.fromEntries(supportedKeys.map(name => {
+      const value = keys[name]
+      return [name, value ? '••••••••' + (value.length > 8 ? value.slice(-4) : '') : '']
+    }))
+    return NextResponse.json(masked, { headers: {
+      ...headers,
+      'X-Key-Storage': keySecret() ? 'enabled' : 'disabled',
+      'X-Key-Legacy': String(legacyKeys(row.apiKeys)),
+      'X-Key-Saved': String(!!row.apiKeys),
+    } })
+  } catch {
+    return error('Saved keys could not be opened. Ask the site owner to check the storage configuration.', 503)
+  }
 }
 
 export async function PUT(request: NextRequest) {
-    try {
-        const user = await verifyAuth(request);
-        if (!user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const body = await request.json();
-
-        // Load existing keys so partial updates merge properly
-        const userData = await prisma.user.findUnique({
-            where: { id: user.id },
-            select: { apiKeys: true }
-        });
-        const existing = userData?.apiKeys ? JSON.parse(userData.apiKeys) : {};
-
-        // Only allow known keys, skip empty strings (treat as "no change")
-        const updated: Record<string, string> = { ...existing };
-        for (const key of ALLOWED_KEYS) {
-            if (key in body) {
-                const val = (body[key] as string).trim();
-                if (val === '') {
-                    // Empty means remove
-                    delete updated[key];
-                } else if (!val.startsWith('•')) {
-                    // Only update if the value isn't the masked placeholder
-                    updated[key] = val;
-                }
-                // If it starts with '•', it's the masked value sent back — skip
-            }
-        }
-
-        await prisma.user.update({
-            where: { id: user.id },
-            data: { apiKeys: JSON.stringify(updated) }
-        });
-
-        return NextResponse.json({ success: true });
-    } catch (e: any) {
-        return NextResponse.json({ error: e.message }, { status: 500 });
+  const user = await verifyAuth(request)
+  if (!user) return error('Sign in first.', 401)
+  if (!keySecret()) return error('Encrypted personal key storage is not configured.', 503)
+  const input = z.partialRecord(supportedKey, z.string().trim().max(4096)).safeParse(await request.json().catch(() => null))
+  if (!input.success) return error('Choose a supported provider and a valid key.', 400)
+  const row = await get(user.id)
+  if (!row) return error('Account unavailable.', 404)
+  try {
+    const keys = await readKeys(user.id, row.apiKeys, true)
+    for (const name of supportedKeys) {
+      const next = input.data[name]
+      if (next === undefined) continue
+      if (next.startsWith('•')) return error('Enter a new key, not its masked display value.', 400)
+      if (next) keys[name] = next
+      else delete keys[name]
     }
+    const apiKeys = await sealKeys(user.id, keys)
+    const result = await prisma.user.updateMany({ where: { id: user.id, apiKeys: row.apiKeys }, data: { apiKeys } })
+    if (!result.count) return error('Your keys changed in another tab. Reload and try again.', 409)
+    return NextResponse.json({ success: true }, { headers })
+  } catch {
+    return error('Could not update personal keys. Existing keys are unchanged.', 503)
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const user = await verifyAuth(request)
+  if (!user) return error('Sign in first.', 401)
+  await prisma.user.update({ where: { id: user.id }, data: { apiKeys: null }, select: { id: true } })
+  return NextResponse.json({ success: true }, { headers })
 }

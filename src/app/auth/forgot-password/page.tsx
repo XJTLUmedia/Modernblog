@@ -16,7 +16,6 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
-  const [resetToken, setResetToken] = useState('')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -34,10 +33,6 @@ export default function ForgotPasswordPage() {
 
       if (response.ok) {
         setSuccess(true)
-        // For demo: Store token so user can reset password
-        if (data.resetToken) {
-          setResetToken(data.resetToken)
-        }
       } else {
         setError(data.error || 'Failed to send reset link')
       }
@@ -161,30 +156,10 @@ export default function ForgotPasswordPage() {
                         <div className="h-24 w-24 rounded-full bg-green-500/10 flex items-center justify-center mb-2 animate-bounce">
                           <CheckCircle className="h-12 w-12 text-green-500" />
                         </div>
-                        <h3 className="text-2xl font-black tracking-tight text-foreground">Transmission Successful!</h3>
+                        <h3 className="text-2xl font-black tracking-tight text-foreground">Check your inbox</h3>
                         <p className="text-muted-foreground max-w-xs mx-auto">
-                          We've sent a secure reset link to your email address. Check your inbox to proceed.
+                          If this email belongs to a password account, look for a recovery link. It expires in one hour.
                         </p>
-                      </div>
-
-                      {/* Demo: Show reset token and link */}
-                      <div className="p-4 bg-muted/50 rounded-xl border border-dashed border-muted-foreground/30 text-sm space-y-3">
-                        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground">
-                          <KeyRound className="h-3 w-3" />
-                          <span>Demo Reset Protocol</span>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <code className="text-xs font-mono bg-background px-2 py-1.5 rounded border block truncate">
-                            Token: {resetToken}
-                          </code>
-                          <Link
-                            href={`/auth/reset-password/${resetToken}`}
-                          >
-                            <Button size="sm" variant="secondary" className="w-full text-xs h-8">
-                              Open Reset Link
-                            </Button>
-                          </Link>
-                        </div>
                       </div>
 
                       <div className="pt-2">

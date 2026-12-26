@@ -28,6 +28,12 @@ export default function SignupPage() {
     setIsLoading(true)
     setError(null)
 
+    if ([...password].length < 8 || new TextEncoder().encode(password).length > 72) {
+      setError('Use at least 8 characters and at most 72 UTF-8 bytes.')
+      setIsLoading(false)
+      return
+    }
+
     if (password !== confirmPassword) {
       setError('Passwords do not match!')
       setIsLoading(false)

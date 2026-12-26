@@ -113,7 +113,7 @@ export default function ProfilePage() {
                                     <div className="flex flex-col items-center -mt-16 mb-6">
                                         <div className="p-1 bg-background rounded-full">
                                             <Avatar className="h-32 w-32 border-4 border-background">
-                                                <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`} />
+                                                <AvatarImage src={user?.avatar ?? undefined} />
                                                 <AvatarFallback>{user?.name?.[0] || 'U'}</AvatarFallback>
                                             </Avatar>
                                         </div>

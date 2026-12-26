@@ -8,3 +8,12 @@
 /build_log.txt export-ignore
 /worklog.md export-ignore
 *.old export-ignore
+
+/skills export-ignore
+/examples export-ignore
+/check-user-role.cjs export-ignore
+/temp-seed.cjs export-ignore
+
+*.sh text eol=lf
+
+/prisma/schema.prisma text eol=lf

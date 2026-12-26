@@ -21,12 +21,13 @@ const generic = new Set(
     'click learn read previous next first second third following using used make makes show shows called important possible simple quickly different great good easy new large small similar basic ' +
     'really many people thing things point way help start get set end work works include includes want wants need needs provide provides support supports allow allows create creates common ' +
     'usually typically often ago avoid ensure check understand found add see keep skip tell tells build let lets try very general same today case year years time day days later current ' +
-    'local remove insert return extend append print copy delete image type file home someone away item items miles kilometers feet meters special problem returned instead problem' +
-    ' ordinary whole complete best got gives long specific different demo material instructions example following below above'
+    'local remove insert return extend append print copy delete image type file home someone away item items miles kilometers feet meters special problem returned instead serve serves served' +
+    ' ordinary whole complete best got gives long specific different demo material instructions example following below above ' +
+    'idea ideas reason reasons thing things point points benefit benefits something everything someone option options situation piece pieces process processes paragraph paragraphs part parts author authors overview resource resources path step steps hint hints action actions detail details conclusion event events tool tools'
   ).split(' '),
 )
 const boilerplate =
-  /(?:https?:\/\/|www\.|[\w.+-]+@[\w-]+\.|sign (?:in|up)|subscribe|accept (?:all )?cookies|cookie policy|terms of (?:use|service)|privacy policy|copyright|all rights reserved|newsletter|related (?:articles|posts)|leave a comment|share (?:this|on)|advertisement|click here|skip to content|table of contents)/iu
+  /(?:https?:\/\/|www\.|[\w.+-]+@[\w-]+\.|sign (?:in|up)|subscribe|accept (?:all )?cookies|cookie policy|terms of (?:use|service)|privacy policy|copyright|all rights reserved|newsletter|related (?:articles|posts)|leave a comment|share (?:this|on)|advertisement|click here|skip to content|table of contents|sponsored by|paid promotion|free trial|book a demo|limited.time offer|^(?:for more (?:details|information)|refer to|upgrade your|download our|follow us|join our|try our|discover our|give us feedback|buy now|learn more|see also|read more)\b)/iu
 
 export function checkSources(quiz: Quiz, paragraphs: string[]) {
   for (const [index, question] of quiz.questions.entries()) {
@@ -38,9 +39,21 @@ export function checkSources(quiz: Quiz, paragraphs: string[]) {
 }
 
 function sentences(text: string, segmenter?: Intl.Segmenter) {
-  return segmenter
+  const parts = segmenter
     ? Array.from(segmenter.segment(text), (x) => x.segment.trim())
     : text.split(/(?<=[.!?。！？])\s+/u)
+  // Segmenter can split a footnote after its opening bracket. Trim only the edges
+  // so the remaining sentence still occurs verbatim in its source paragraph.
+  return parts.flatMap(s => s.split(/\s+•(?:\s+|$)/u)).map((s) => s.replace(/^(?:(?:\[\d+\]|\d+\])\s*)+/u, '')
+    .replace(/\s*(?:\[\d+\]|\[)+$/u, '').trim())
+}
+
+function usable(s: string) {
+  return !boilerplate.test(s) &&
+    !/^(?:last (?:modified|updated|reviewed)\b|this work (?:is|may be) in the public domain\b|text is available under the creative commons\b)/i.test(s) &&
+    !/[\[【]\s*\d+(?:[-–, ]\d+)*\s*[\]】]|(?:^|\s)[…]|\.{3}|[?？:;,，、]$/u.test(s) &&
+    !/^(?:\d+\]|[)\]}]|(?:in|as shown in|for) (?:this|the (?:preceding|previous|following)) (?:example|snippet|demo|code|diagram)\b)/iu.test(s) &&
+    (s.match(/[\[({]/g)?.length ?? 0) === (s.match(/[\])}]/g)?.length ?? 0)
 }
 
 // Bound work on a page with many comments or a very long chapter. Sample across the article.
@@ -66,8 +79,7 @@ function spans(blocks: Block[]) {
       if (
         sentence.length < 30 ||
         sentence.length > 295 ||
-        boilerplate.test(sentence) ||
-        /[?？:]$/.test(sentence) ||
+        !usable(sentence) ||
         sentence.includes('____') ||
         !/(?:[\p{L}]{2,}\s+){1}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{5}/u.test(sentence) ||
         (sentence.match(/\p{L}/gu)?.length || 0) < sentence.length * 0.52
@@ -75,7 +87,7 @@ function spans(blocks: Block[]) {
         continue
       const context =
         [parts[i + 1], parts[i - 1]].find(
-          (s) => s && s.length >= 24 && s.length <= 220 && !boilerplate.test(s) && !s.endsWith('?'),
+          (s) => s && s.length >= 24 && s.length <= 220 && usable(s),
         ) || ''
       lines.push({ sentence, block, context })
     }
@@ -92,7 +104,9 @@ function termsFor(blocks: Block[], lines: Span[]) {
       term.length < 2 ||
       term.length > 54 ||
       !/\p{L}/u.test(term) ||
-      /[<>{}|\n\r@]/.test(term) ||
+      /^[\x22'“”‘’]|[\x22'“”‘’]$/u.test(term) ||
+      /[<>{}|\n\r@]|^(?:[^\p{L}\p{N}_]+$|[-.,;:])|[-,;:]$/u.test(term) ||
+      term.split(' ').some(word => /^(?:in|of|for|with|is|are|was|or|and|the|they|them|those|our|your|you|us|has|have|that|these|its|their|can|will|also|what|why|how)$/i.test(word)) ||
       boilerplate.test(term) ||
       term.split(' ').length > 4 ||
       /^(?:write|read|work|deploy|plan|create|review|explore|save|open|edit|delete|add|run|this|your|our|try|see|use|check|build|set|choose|step|returned|special|next) /i.test(
@@ -111,7 +125,7 @@ function termsFor(blocks: Block[], lines: Span[]) {
   }
   for (const { sentence } of lines) {
     const definition = sentence.match(
-      /^(?:[Tt]he |[Aa]n? )?([\p{L}\d][\p{L}\d.'-]*(?: [\p{L}\d][\p{L}\d.'-]*){0,2}) (?:is|are|means|refers to|describes|denotes|stands for)\s+/u,
+      /^(?:[Tt]he |[Aa]n? )?([\p{L}\d][\p{L}\d.'-]*(?: [\p{L}\d][\p{L}\d.'-]*){0,2}) (?:is|are|means|refers to|denotes|stands for)\s+/u,
     )
     if (
       definition &&
@@ -130,7 +144,7 @@ function termsFor(blocks: Block[], lines: Span[]) {
   for (const [rank, key] of keys.entries()) {
     if (
       key.keyword.length < 4 ||
-      /^(?:\S+ (?:makes|helps|walks|aids|needs|finds|looks|uses|this|process|really|gets|goes|includes|shows|called|like))$/i.test(
+      /^(?:\S+ (?:makes|helps|walks|talks|aids|needs|finds|looks|uses|this|process|really|gets|goes|includes|shows|called|like|gives|offers|provides|allows|means|describes|belongs|contains))$/i.test(
         key.keyword,
       ) ||
       key.keyword.split(' ').some((word) => generic.has(lower(word))) ||
@@ -171,6 +185,12 @@ function questionFor(line: Span, c: Candidate): Pick | null {
     right = sentence.slice(index + key.length)
   const term = sentence.slice(index, index + key.length)
   if (lower(term) !== key || term.length !== key.length) return null
+  // A keyword model may suggest an ordinary word inside a technical identifier,
+  // or a fragment of a prompt that only makes sense beside a missing code block.
+  if (/[.]\p{L}/u.test(right.slice(0, 2)) || /^\(/.test(right) && !term.endsWith(')')) return null
+  if (/\b(?:in this (?:example|case|snippet)|as (?:shown|seen) (?:above|below)|the (?:above|following) (?:code|command|example)|warning us that|walk you through)\b/i.test(sentence)) return null
+  if (/^(?:it|they|this|these|those|that|we|you|he|she)\b/i.test(term)) return null
+  if (/^[a-zA-Z_][\w.]*\([^)]*\)\s+[A-Z]/.test(sentence)) return null
   if (
     !/[\p{Script=Han}\p{Script=Katakana}]/u.test(term) &&
     (letter.test(left.slice(-1)) ||
@@ -182,12 +202,14 @@ function questionFor(line: Span, c: Candidate): Pick | null {
   // Ask a direct definition question only for a literal subject and predicate.
   const definition =
     /^(?:the |an? )?$/i.test(left) &&
-    right.match(/^\s+(?:is|are|means|refers to|describes|denotes|stands for)\s+(.+)$/i)
+    right.match(/^\s+(?:is|are|means|refers to|denotes|stands for)\s+(.+)$/i)
   const description = definition && bare(definition[1])
+  // A code operator such as Python’s “is” can be mistaken for a definition.
+  if (description && /^(?:and|or|but|is|are)\b/i.test(description)) return null
   const direct =
     !!description &&
     description.length > 16 &&
-    !/^(?:not|also|often|usually|sometimes|typically|used|one of|always|usually|very|just|only|a way to)\b/i.test(
+    !/^(?:not|also|often|usually|sometimes|typically|used|one of|always|very|just|only|still|that|our|your|the same|a way to|itself|and|or|but|the following|[a-z]+ing (?:us|you|it))\b/i.test(
       description,
     )
   if (
@@ -230,7 +252,9 @@ function questionFor(line: Span, c: Candidate): Pick | null {
     (direct ? 53 : 0) +
     (relation ? 24 : 0) +
     (line.context ? 4 : 0) +
-    (sentence.length >= 55 && sentence.length < 175 ? 10 : 0) -
+    (sentence.length >= 55 && sentence.length < 175 ? 10 : 0) +
+    (direct && /^(?:an? |the |a type of )/i.test(String(description)) ? 9 : 0) -
+    (sentence.includes(';') || sentence.length > 210 ? 13 : 0) -
     (/^(?:it|they|if it|this|that|by contrast|as a result|for example|in addition)\b/i.test(sentence)
       ? 14
       : 0) -
@@ -246,9 +270,12 @@ function alternatives(candidate: Pick, terms: Candidate[], definitions: Set<stri
     const paired = (t: Candidate) => t.type === 'marked' || t.type === 'name'
     const isCapital = (v: string) => /^[A-Z]/.test(v)
     return (
-      (candidate.direct && definitions.has(lower(other.term)) ? 65 : 0) +
+      (candidate.direct && definitions.has(lower(other.term)) ? 49 : 0) +
+      (/\(|\)/.test(candidate.term) === /\(|\)/.test(other.term) ? 24 : 0) +
+      (/^[A-Z]{2,}$/.test(candidate.term) === /^[A-Z]{2,}$/.test(other.term) ? 16 : 0) +
       (isCapital(candidate.term) === isCapital(other.term) ? 16 : 0) +
       (candidate.type === other.type ? 35 : paired(candidate) === paired(other) ? 13 : 0) +
+      (/^[a-z]+\s/i.test(candidate.term) === /^[a-z]+\s/i.test(other.term) ? 7 : 0) +
       (key.split(' ').length === other.term.split(' ').length ? 12 : 0) +
       (/\d/.test(other.term) === /\d/.test(key) ? 7 : 0) +
       (/-/.test(other.term) === /-/.test(key) ? 5 : 0) -
@@ -310,6 +337,8 @@ export function generateQuiz(
         continue
       const choices = alternatives(pick, terms, definitions)
       if (!choices.length) continue
+      // With no second distractor, allow only an explicit definition or a term marked by the writer.
+      if (choices.length < 2 && !pick.direct && pick.type !== 'marked') continue
       used.add(lower(pick.term))
       selected.push({ pick, choices })
     }

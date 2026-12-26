@@ -1,3 +1,4 @@
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from "next/server";
 import { generateAIContent } from "@/lib/ai";
 
@@ -5,7 +6,9 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { question, answer, context } = body;
-    const userId = request.cookies.get('user_id')?.value;
+    const account = await verifyAuth(request)
+    if (!account) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
+    const userId = account.id
 
     if (!question || !answer) {
       return NextResponse.json(
@@ -38,22 +41,9 @@ Instructions:
       userId,
     });
 
-    console.log("[verify] feedback type:", typeof feedback);
-    console.log("[verify] feedback value:", feedback);
-
-    const feedbackText =
-      typeof feedback === "string" ? feedback.trim() : String(feedback ?? "").trim();
-
-    return NextResponse.json({
-      feedback:
-        feedbackText ||
-        "AI verification returned no feedback (see server logs).",
-    });
-  } catch (err: any) {
-    console.error("[verify] AI call failed:", err?.stack || err);
-    return NextResponse.json(
-      { feedback: "AI verification failed (see server logs).", error: String(err) },
-      { status: 500 }
-    );
+    if (feedback) return NextResponse.json({ feedback })
+  } catch {
+    // Do not expose the response or any request data.
   }
+  return NextResponse.json({ error: 'Feedback unavailable. Check your OpenAI settings and try again.' }, { status: 503 })
 }

@@ -3,20 +3,18 @@ set -eu
 
 # Only run migrations when starting the app server
 if [ "${1:-}" = "node" ] && [ "${2:-}" = "server.js" ]; then
-  PRISMA_VERSION="6.19.2"
+  PRISMA="./node_modules/.bin/prisma"
   if [ -n "${DATABASE_URL:-}" ]; then
-    # Set provider based on DATABASE_URL
-    node scripts/set-prisma-provider.mjs
-
+    node scripts/set-prisma-provider.mjs --prepare-sqlite --runtime
     # Detect database type for migration strategy
     case "${DATABASE_URL}" in
       postgres://*|postgresql://*)
-        echo "PostgreSQL detected — running prisma db push (pinned to ${PRISMA_VERSION})..."
-        npx -y prisma@"${PRISMA_VERSION}" db push --skip-generate
+        echo "PostgreSQL detected — running prisma db push..."
+        "$PRISMA" db push --skip-generate
         ;;
       *)
-        echo "SQLite detected — running prisma migrate deploy (pinned to ${PRISMA_VERSION})..."
-        npx -y prisma@"${PRISMA_VERSION}" migrate deploy
+        echo "SQLite detected — running prisma migrate deploy..."
+        "$PRISMA" migrate deploy
         ;;
     esac
   else

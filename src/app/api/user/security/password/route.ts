@@ -1,32 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import bcrypt from 'bcryptjs';
+import { NextRequest, NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
+import { prisma } from '@/lib/prisma'
+import { verifyAuth } from '@/lib/auth'
+import { passwordRule, validPassword } from '@/lib/password'
+import { startSession } from '@/lib/cookies'
 
 export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { userId, currentPassword, newPassword } = body;
-
-        if (!userId || !currentPassword || !newPassword) {
-            return NextResponse.json({ error: "Missing fields" }, { status: 400 });
-        }
-
-        const user = await prisma.user.findUnique({ where: { id: userId } });
-        if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-        if (!user.password) return NextResponse.json({ error: "Account uses external login, no password to change" }, { status: 400 });
-
-        const valid = await bcrypt.compare(currentPassword, user.password);
-        if (!valid) return NextResponse.json({ error: "Incorrect current password" }, { status: 400 });
-
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-        await prisma.user.update({
-            where: { id: userId },
-            data: { password: hashedPassword }
-        });
-
-        return NextResponse.json({ success: true });
-    } catch (e: any) {
-        return NextResponse.json({ error: e.message }, { status: 500 });
-    }
+  const account = await verifyAuth(request)
+  if (!account) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  const { currentPassword, newPassword } = (await request.json().catch(() => null)) || {}
+  if (!validPassword(newPassword)) return NextResponse.json({ error: passwordRule }, { status: 400 })
+  const user = await prisma.user.findUnique({ where: { id: account.id }, select: { password: true } })
+  if (!user?.password || typeof currentPassword !== 'string' || !(await bcrypt.compare(currentPassword, user.password))) {
+    return NextResponse.json({ error: 'Cannot verify your current password.' }, { status: 400 })
+  }
+  const password = await bcrypt.hash(newPassword, 12)
+  const changed = await prisma.$transaction(async (tx) => {
+    const update = await tx.user.updateMany({
+      where: { id: account.id, password: user.password }, data: { password, resetToken: null, resetTokenExpires: null },
+    })
+    if (!update.count) return false
+    await tx.session.deleteMany({ where: { userId: account.id } })
+    return true
+  })
+  if (!changed) return NextResponse.json({ error: 'Please sign in again.' }, { status: 409 })
+  return startSession(request, NextResponse.json({ success: true }), account.id)
 }

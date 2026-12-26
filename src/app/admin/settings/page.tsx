@@ -35,17 +35,13 @@ export default function AdminSettings() {
         birthday: ''
     })
 
-    const [sysStatus, setSysStatus] = useState({
-        services: 'active',
-        mainframe: 'synced',
-        latency: '12ms'
-    })
-
+    const [loadError, setLoadError] = useState(false)
     useEffect(() => {
         const fetchSettings = async () => {
             try {
                 const res = await fetch('/api/admin/settings')
-                if (res.ok) {
+                if (!res.ok) throw new Error()
+                {
                     const data = await res.json()
                     // Format birthday for input type date (YYYY-MM-DD)
                     if (data.birthday) {
@@ -54,7 +50,7 @@ export default function AdminSettings() {
                     setSettings(data)
                 }
             } catch (error) {
-                console.error('Error fetching settings:', error)
+                setLoadError(true)
             } finally {
                 setLoading(false)
             }
@@ -72,16 +68,16 @@ export default function AdminSettings() {
             })
             if (res.ok) {
                 toast({
-                    title: 'System Reconfigured',
-                    description: 'Global parameters have been successfully patched.',
+                    title: 'Settings saved',
+                    description: 'Reload open articles to see the changes.',
                 })
             } else {
                 throw new Error('Patch failed')
             }
         } catch (error) {
             toast({
-                title: 'Override Failed',
-                description: 'Unable to commit changes to the mainframe.',
+                title: 'Save failed',
+                description: 'Check the settings and try again.',
                 variant: 'destructive'
             })
         } finally {
@@ -89,6 +85,7 @@ export default function AdminSettings() {
         }
     }
 
+    if (loadError) return <p role="alert" className="m-8">Settings could not be loaded. Reload before editing.</p>
     if (loading) {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
@@ -117,13 +114,13 @@ export default function AdminSettings() {
                                 <div className="p-2 bg-primary/10 rounded-xl">
                                     <Settings className="h-6 w-6 text-primary" />
                                 </div>
-                                <span className="text-sm font-black uppercase tracking-[0.3em] text-primary">System Override</span>
+                                <span className="text-sm font-black uppercase tracking-[0.3em] text-primary">Administration</span>
                             </div>
                             <h1 className="text-5xl sm:text-7xl font-black mb-4 tracking-tight">
-                                Internal <span className="text-primary italic">State</span>.
+                                Site <span className="text-primary italic">settings</span>
                             </h1>
                             <p className="text-xl text-muted-foreground leading-relaxed font-medium">
-                                Configure the neural parameters of your intellectual network.
+                                Update your site identity and how readers practice.
                             </p>
                         </div>
 
@@ -133,7 +130,7 @@ export default function AdminSettings() {
                             className="h-14 px-8 bg-zinc-900 hover:bg-zinc-800 text-white font-black text-lg rounded-2xl shadow-2xl active:scale-95 transition-all"
                         >
                             <Save className="mr-2 h-5 w-5" />
-                            {saving ? 'Syncing...' : 'Commit Changes'}
+                            {saving ? 'Saving…' : 'Save changes'}
                         </Button>
                     </motion.div>
 
@@ -151,7 +148,7 @@ export default function AdminSettings() {
                                 <CardContent className="p-8 space-y-6">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         <div className="space-y-2">
-                                            <Label className="font-bold text-sm uppercase tracking-widest text-muted-foreground">System Alias</Label>
+                                            <Label className="font-bold text-sm uppercase tracking-widest text-muted-foreground">Site name</Label>
                                             <Input
                                                 value={settings.siteName}
                                                 onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
@@ -176,7 +173,7 @@ export default function AdminSettings() {
                                         </div>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label className="font-bold text-sm uppercase tracking-widest text-muted-foreground">Manifesto Summary</Label>
+                                        <Label className="font-bold text-sm uppercase tracking-widest text-muted-foreground">Site description</Label>
                                         <Textarea
                                             value={settings.siteDescription}
                                             onChange={(e) => setSettings({ ...settings, siteDescription: e.target.value })}
@@ -192,7 +189,7 @@ export default function AdminSettings() {
                                                 onChange={(e) => setSettings({ ...settings, birthday: e.target.value })}
                                                 className="h-12 border-2 rounded-xl focus:ring-primary/20"
                                             />
-                                            <p className="text-[10px] font-medium text-muted-foreground italic">Unlock personalized protocol on this rotation.</p>
+                                            <p className="text-[10px] font-medium text-muted-foreground italic">Used for the birthday theme.</p>
                                         </div>
                                     </div>
                                 </CardContent>
@@ -206,17 +203,17 @@ export default function AdminSettings() {
                                         Neural Augmentation
                                     </CardTitle>
                                     <CardDescription className="text-base font-medium">
-                                        Enable high-performance learning algorithms site-wide.
+                                        Configure practice for articles and garden notes.
                                     </CardDescription>
                                 </CardHeader>
                                 <CardContent className="p-8 space-y-8">
                                     <div className="flex items-center justify-between p-6 bg-purple-500/5 rounded-3xl border-2 border-purple-500/10 hover:border-purple-500/30 transition-all">
                                         <div className="space-y-1">
                                             <div className="font-black text-lg">Memorization Mode</div>
-                                            <div className="text-sm text-muted-foreground font-medium">Enable the core memorization boosting engine.</div>
+                                            <div className="text-sm text-muted-foreground font-medium">Show learning tools on the site.</div>
                                         </div>
                                         <Switch
-                                            checked={settings.memorizationMode}
+                                            aria-label="Memorization Mode" checked={settings.memorizationMode}
                                             onCheckedChange={(checked) => setSettings({ ...settings, memorizationMode: checked })}
                                         />
                                     </div>
@@ -226,26 +223,26 @@ export default function AdminSettings() {
                                             <div className="flex items-center justify-between">
                                                 <Zap className="h-6 w-6 text-emerald-600" />
                                                 <Switch
-                                                    checked={settings.activeRecall}
+                                                    aria-label="Active Recall" disabled={!settings.memorizationMode} checked={settings.activeRecall}
                                                     onCheckedChange={(checked) => setSettings({ ...settings, activeRecall: checked })}
                                                 />
                                             </div>
                                             <div>
                                                 <div className="font-black">Active Recall</div>
-                                                <div className="text-xs text-muted-foreground font-medium mt-1">Force retrieval via post-content challenges.</div>
+                                                <div className="text-xs text-muted-foreground font-medium mt-1">Offer questions below the article.</div>
                                             </div>
                                         </div>
                                         <div className="p-6 bg-blue-500/5 rounded-3xl border-2 border-blue-500/10 space-y-4">
                                             <div className="flex items-center justify-between">
                                                 <Lock className="h-6 w-6 text-blue-600" />
                                                 <Switch
-                                                    checked={settings.spacedRepetition}
+                                                    aria-label="Spaced Repetition" disabled={!settings.memorizationMode || !settings.activeRecall} checked={settings.spacedRepetition}
                                                     onCheckedChange={(checked) => setSettings({ ...settings, spacedRepetition: checked })}
                                                 />
                                             </div>
                                             <div>
                                                 <div className="font-black">Spaced Repetition</div>
-                                                <div className="text-xs text-muted-foreground font-medium mt-1">Intelligent review intervals for Garden Notes.</div>
+                                                <div className="text-xs text-muted-foreground font-medium mt-1">Save a review schedule in this browser.</div>
                                             </div>
                                         </div>
                                     </div>
@@ -257,13 +254,13 @@ export default function AdminSettings() {
                                 <CardHeader className="p-8 pb-0">
                                     <CardTitle className="text-xl font-black uppercase tracking-tight flex items-center gap-3">
                                         <Share2 className="h-6 w-6 text-primary" />
-                                        Data Portals
+                                        Profile links
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="p-8 space-y-6">
                                     <div className="space-y-4">
                                         <div className="space-y-2">
-                                            <Label className="font-bold text-xs uppercase tracking-[0.2em] text-zinc-500">GitHub Repository Sync</Label>
+                                            <Label className="font-bold text-xs uppercase tracking-[0.2em] text-zinc-500">GitHub link</Label>
                                             <div className="relative">
                                                 <Globe className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-600" />
                                                 <Input
@@ -275,7 +272,7 @@ export default function AdminSettings() {
                                             </div>
                                         </div>
                                         <div className="space-y-2">
-                                            <Label className="font-bold text-xs uppercase tracking-[0.2em] text-zinc-500">Twitter Protocol</Label>
+                                            <Label className="font-bold text-xs uppercase tracking-[0.2em] text-zinc-500">Twitter link</Label>
                                             <div className="relative">
                                                 <Share2 className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-600" />
                                                 <Input
@@ -291,96 +288,24 @@ export default function AdminSettings() {
                             </Card>
                         </div>
 
-                        {/* Right Column: Status & Telemetry */}
-                        <div className="lg:col-span-4 space-y-8">
-                            {/* Core Status */}
-                            <Card className="border-4 border-primary/20 rounded-[2.5rem] overflow-hidden bg-card/80 backdrop-blur shadow-2xl relative">
-                                <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-primary via-blue-500 to-primary" />
-                                <CardHeader className="pt-10 px-8">
-                                    <CardTitle className="text-2xl font-black tracking-tight uppercase">Core Status</CardTitle>
-                                </CardHeader>
-                                <CardContent className="px-8 pb-10 space-y-6">
-                                    <div className="flex items-center justify-between p-5 bg-muted/50 rounded-3xl border-2 border-primary/5">
-                                        <div className="flex items-center gap-4">
-                                            <div className="h-4 w-4 rounded-full bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)] animate-pulse" />
-                                            <span className="font-black uppercase tracking-widest text-sm">Services</span>
-                                        </div>
-                                        <Badge variant="outline" className="text-emerald-500 border-emerald-500/20 font-black uppercase text-[10px]">Active</Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between p-5 bg-muted/50 rounded-3xl border-2 border-primary/5">
-                                        <div className="flex items-center gap-4">
-                                            <div className="h-4 w-4 rounded-full bg-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.5)] animate-pulse" />
-                                            <span className="font-black uppercase tracking-widest text-sm">Mainframe</span>
-                                        </div>
-                                        <Badge variant="outline" className="text-blue-500 border-blue-500/20 font-black uppercase text-[10px]">Synced</Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between p-5 bg-muted/50 rounded-3xl border-2 border-primary/5">
-                                        <div className="flex items-center gap-4">
-                                            <Activity className="h-4 w-4 text-primary" />
-                                            <span className="font-black uppercase tracking-widest text-sm">Latency</span>
-                                        </div>
-                                        <span className="font-mono text-xs font-bold text-muted-foreground">{sysStatus.latency}</span>
-                                    </div>
+                        <aside className="lg:col-span-4 space-y-8">
+                            <Card className="rounded-3xl border-2">
+                                <CardHeader><CardTitle>Reader experience</CardTitle></CardHeader>
+                                <CardContent className="space-y-5">
+                                    <p aria-live="polite">{!settings.memorizationMode || !settings.activeRecall
+                                        ? 'Practice questions are hidden.'
+                                        : settings.spacedRepetition
+                                            ? 'Readers can review questions and keep a schedule in this browser.'
+                                            : 'Readers can answer questions without saving a review schedule.'}</p>
+                                    <p className="text-sm text-muted-foreground">Save changes to apply these choices. Reviewed quizzes take priority. Other articles use local question generation when enough source material is available.</p>
+                                    <a className="block font-semibold underline" href="/learn/studio.html">Open the quiz editor</a>
+                                    <a className="block font-semibold underline" href="/learn/automatic-quizzes.html">Try an automatic quiz</a>
                                 </CardContent>
                             </Card>
-
-                            {/* System Hardware */}
-                            <Card className="border-2 rounded-[2.5rem] bg-zinc-950 text-white p-8">
-                                <div className="space-y-6">
-                                    <div className="flex items-center gap-3">
-                                        <Server className="h-5 w-5 text-zinc-500" />
-                                        <span className="text-sm font-black uppercase tracking-widest text-zinc-500">Resource Load</span>
-                                    </div>
-                                    <div className="space-y-4">
-                                        <div className="space-y-2">
-                                            <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                                                <span>CPU Core Engagement</span>
-                                                <span className="text-primary">12%</span>
-                                            </div>
-                                            <div className="h-1.5 w-full bg-zinc-900 rounded-full overflow-hidden">
-                                                <div className="h-full w-[12%] bg-primary shadow-[0_0_10px_#10b981]" />
-                                            </div>
-                                        </div>
-                                        <div className="space-y-2">
-                                            <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-zinc-400">
-                                                <span>Memory Allocation</span>
-                                                <span className="text-blue-400">42%</span>
-                                            </div>
-                                            <div className="h-1.5 w-full bg-zinc-900 rounded-full overflow-hidden">
-                                                <div className="h-full w-[42%] bg-blue-500" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </Card>
-
-                            {/* Security Feed */}
-                            <Card className="border-2 rounded-[2.5rem] p-8 space-y-6">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <Lock className="h-5 w-5 text-muted-foreground" />
-                                        <span className="text-xs font-black uppercase tracking-widest">Security Log</span>
-                                    </div>
-                                    <div className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm" />
-                                </div>
-                                <div className="space-y-4">
-                                    {[
-                                        { time: 'T-02:45', msg: 'Root access verified.', col: 'text-emerald-500' },
-                                        { time: 'T-12:12', msg: 'Neural cache purged.', col: 'text-muted-foreground' },
-                                        { time: 'T-15:30', msg: 'Backup sync complete.', col: 'text-muted-foreground' }
-                                    ].map((log, i) => (
-                                        <div key={i} className="flex gap-4 text-[10px] font-mono">
-                                            <span className="text-zinc-400 tabular-nums">{log.time}</span>
-                                            <span className={`font-bold ${log.col}`}>{log.msg}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </Card>
-                        </div>
+                        </aside>
                     </div>
                 </div>
             </main>
-
             <Footer />
         </div>
     )

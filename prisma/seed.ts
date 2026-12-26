@@ -2,27 +2,25 @@
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 
-// This line tells ts-node to use the correct module system
-// @ts-ignore
-process.env.TS_NODE_COMPILER_OPTIONS = '{"module":"CommonJS"}'
+import { existsSync } from 'node:fs'
+import { z } from 'zod'
+import { validPassword, passwordRule } from '../src/lib/password'
 
+if (existsSync('.env')) process.loadEnvFile('.env')
 const prisma = new PrismaClient()
 
 async function main() {
-    // Use fallbacks if .env isn't loading in the script context
-    const email = process.env.ADMIN_EMAIL
+    const email = process.env.ADMIN_EMAIL?.trim()
     const password = process.env.ADMIN_PASSWORD
 
-    if (!email || !password) {
-        console.error('❌ Error: ADMIN_EMAIL or ADMIN_PASSWORD not found in .env')
-        process.exit(1)
-    }
+    if (!email || !z.email().safeParse(email).success) throw new Error('Configure a valid ADMIN_EMAIL.')
+    if (!validPassword(password)) throw new Error('Configure ADMIN_PASSWORD. ' + passwordRule)
 
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await bcrypt.hash(password, 12)
 
-    const admin = await prisma.user.upsert({
+    await prisma.user.upsert({
         where: { email: email.toLowerCase() },
-        update: { password: hashedPassword },
+        update: { password: hashedPassword, role: 'admin', resetToken: null, resetTokenExpires: null, sessions: {deleteMany: {}} },
         create: {
             email: email.toLowerCase(),
             name: 'Admin User',
@@ -31,7 +29,7 @@ async function main() {
         },
     })
 
-    console.log(`✅ Seed successful. Created/Updated user: ${admin.email}`)
+    console.log("Administrator account ready.")
 }
 
 main()

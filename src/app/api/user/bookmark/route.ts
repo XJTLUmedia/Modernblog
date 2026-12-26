@@ -10,10 +10,12 @@ export async function POST(req: NextRequest) {
         }
 
         const { type, id } = await req.json()
-        if (!type || !id) {
+        if (!['post', 'project', 'garden'].includes(type) || typeof id !== 'string' || !id) {
             return NextResponse.json({ error: 'Missing type or id' }, { status: 400 })
         }
 
+        if (type === 'post' && !(await db.post.findFirst({where: {id,published: true},select: {id: true}})))
+            return NextResponse.json({error: 'Post unavailable.'}, {status: 404})
         const whereClause = {
             userId: user.id,
             ...(type === 'post' ? { postId: id } :
@@ -54,7 +56,7 @@ export async function GET(req: NextRequest) {
         }
 
         const bookmarks = await db.bookmark.findMany({
-            where: { userId: user.id },
+            where: { userId: user.id, OR: [{postId: null}, {post:{published: true}}] },
             include: {
                 post: { select: { title: true, slug: true } },
                 gardenNote: { select: { title: true, slug: true } },

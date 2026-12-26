@@ -42,3 +42,14 @@ prisma/*.db
 
 # Local dev artifacts
 data/
+
+/db
+/build
+/public/learn
+/skills
+/examples
+/temp-seed.cjs
+/check-user-role.cjs
+**/node_modules
+*.db-*
+*.old

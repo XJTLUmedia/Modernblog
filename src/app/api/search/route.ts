@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/prisma'
 import { calculateRelevance, generateAIContent } from '@/lib/ai'
@@ -5,13 +7,15 @@ import { calculateRelevance, generateAIContent } from '@/lib/ai'
 // POST /api/search - Semantic search, RAG, and AI Q&A
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { query, history = [], limit = 10 } = body
-    const userId = request.cookies.get('user_id')?.value
-
-    if (!query || query.trim().length === 0) {
-      return NextResponse.json({ error: 'Query is required' }, { status: 400 })
-    }
+    const input = z.object({
+      query: z.string().trim().min(1).max(1500),
+      history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(4000) })).max(10).default([]),
+      limit: z.number().int().min(1).max(50).default(10),
+      useAI: z.boolean().default(false),
+    }).safeParse(await request.json().catch(() => null))
+    if (!input.success) return NextResponse.json({ error: 'Check your search query.' }, { status: 400 })
+    const { query, history, limit, useAI } = input.data
+    const userId = useAI ? (await verifyAuth(request))?.id : undefined
 
     // 1. Fetch all searchable content from Prisma
     // We include more fields for better context
@@ -108,7 +112,7 @@ ${contextText}`
     // 5. Call AI
     let aiData: any = null
     try {
-      const aiResponse = await generateAIContent({
+      const aiResponse = userId && await generateAIContent({
         messages: [
           { role: 'system', content: 'You are a helpful JSON-speaking technical assistant.' },
           ...history.map((h: any) => ({ role: h.role, content: h.content })),
@@ -121,18 +125,21 @@ ${contextText}`
         // Attempt to extract JSON from potential markdown wrapping
         const jsonMatch = aiResponse.match(/\{[\s\S]*\}/)
         if (jsonMatch) {
-          aiData = JSON.parse(jsonMatch[0])
+          aiData = z.object({
+            answer: z.string().max(8000),
+            results: z.array(z.object({ id: z.string().optional(), title: z.string().optional(), relevanceScore: z.number().min(0).max(1).optional(), reason: z.string().optional() })).max(30).default([]),
+          }).parse(JSON.parse(jsonMatch[0]))
         } else {
           // Fallback if AI didn't return JSON but plain text
-          console.warn("AI returned non-JSON text", aiResponse.slice(0, 100))
+
           aiData = {
             answer: aiResponse,
             results: []
           }
         }
       }
-    } catch (err) {
-      console.error("AI Generation failed:", err)
+    } catch {
+
       // Fallback relies on local scoring below
     }
 
@@ -140,7 +147,7 @@ ${contextText}`
     // We use the local `scoredContent` we calculated earlier ONLY if AI gave us nothing usable.
     // If AI returned an answer (even with 0 results), we trust it (e.g. for general questions).
     if (!aiData) {
-      console.log("Using local fallback mechanism")
+
       const localTop = scoredContent.filter(i => i.score > 0.1).slice(0, limit)
 
       return NextResponse.json({
@@ -156,11 +163,11 @@ ${contextText}`
           excerpt: item.excerpt,
           matchScore: Math.round(item.score * 100) // normalized for UI
         })),
-        isFallback: true
+        isFallback: useAI
       })
     }
 
-    // 7. Merge AI findings with real data to ensure slugs/ids are correct
+    // 7. Keep only results from the local catalog.
     // (AI might hallucinate IDs, so we match by Title or loose comparison if needed, 
     // but best to trust the data structure we passed if prompt followed instructions)
 
@@ -173,7 +180,7 @@ ${contextText}`
         matchScore: Math.round((r.relevanceScore || original.score || 0.5) * 100),
         reason: r.reason
       } : null
-    }).filter(Boolean)
+    }).filter(Boolean).slice(0, limit)
 
     return NextResponse.json({
       query,
@@ -183,7 +190,7 @@ ${contextText}`
     })
 
   } catch (error) {
-    console.error('Search API Error:', error)
+
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }

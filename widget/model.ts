@@ -1,6 +1,8 @@
 import * as v from 'valibot'
 
-export const normalize = (value: string) => value.replace(/\s+/gu, ' ').trim()
+// Renderers can add or remove invisible break opportunities during layout.
+// Keep the same question and source identity when the wording has not changed.
+export const normalize = (value: string) => value.replace(/[\u00ad\u200b]/gu, '').replace(/\s+/gu, ' ').trim()
 const text = (limit: number) => v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(limit))
 const id = v.pipe(text(80), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/))
 

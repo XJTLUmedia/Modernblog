@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PostPreview } from '@/components/admin/PostPreview'
+import { postSlug } from '@/lib/post-slug'
 import { QuizField, serializePractice } from '@/components/admin/QuizField'
 import { Textarea } from '@/components/ui/textarea'
 import { Navbar } from '@/components/Navbar'
@@ -30,6 +32,12 @@ export default function NewBlogPost() {
   const [recallQuestions, setRecallQuestions] = useState('')
   const [mnemonics, setMnemonics] = useState('')
   const [saving, setSaving] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const ready = !!title.trim() && !!content.trim() && !!postSlug(slug) && !saving
+  const edit = () => {
+    setPreview(false)
+    window.scrollTo(0, 0)
+  }
 
   const handleAIInsert = (text: string) => {
     setContent(prev => prev + `\n\n${text}`)
@@ -37,6 +45,7 @@ export default function NewBlogPost() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!ready) return
     setSaving(true)
 
     try {
@@ -46,7 +55,7 @@ export default function NewBlogPost() {
         credentials: 'include',
         body: JSON.stringify({
           title,
-          slug: slug.toLowerCase().replace(/\s+/g, '-').replace(/[^\w\s-]+/g, '-'),
+          slug: postSlug(slug),
           content,
           excerpt,
           published,
@@ -85,28 +94,29 @@ export default function NewBlogPost() {
                 </Button>
               </Link>
               <div className="h-4 w-px bg-border hidden sm:block" />
-              <h2 className="text-sm font-black uppercase tracking-widest hidden sm:block">Forge <span className="text-primary">New Content</span></h2>
+              <h2 className="text-sm font-black uppercase tracking-widest hidden sm:block">New <span className="text-primary">post</span></h2>
             </div>
 
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" className="hidden sm:flex gap-2 font-bold border-2">
+              <Button variant="outline" size="sm" className="gap-2 font-bold border-2" aria-pressed={preview} disabled={!content.trim()} onClick={() => preview ? edit() : setPreview(true)}>
                 <Eye className="h-4 w-4" />
-                Preview
+                {preview ? 'Edit' : 'Preview'}
               </Button>
-              <Button onClick={handleSubmit} disabled={saving} size="sm" className="gap-2 font-black uppercase tracking-tight shadow-lg shadow-primary/20 px-6">
+              <Button onClick={handleSubmit} disabled={!ready} size="sm" className="gap-2 font-black uppercase tracking-tight shadow-lg shadow-primary/20 px-6">
                 {saving ? (
                   <div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <Save className="h-4 w-4" />
                 )}
-                {saving ? 'Forging...' : 'Publish Post'}
+                {saving ? 'Saving…' : published ? 'Publish post' : 'Save draft'}
               </Button>
             </div>
           </div>
         </div>
       </div>
 
-      <main className="flex-1 py-12 relative overflow-hidden">
+      {preview && <PostPreview title={title} content={content} questions={recallQuestions} onEdit={edit} />}
+      <main hidden={preview} className="flex-1 py-12 relative overflow-hidden">
         {/* Dynamic Background */}
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] -z-10 animate-pulse" />
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-purple-500/5 rounded-full blur-[120px] -z-10" />
@@ -123,23 +133,18 @@ export default function NewBlogPost() {
                 <Card className="border-4 rounded-[2.5rem] overflow-hidden shadow-2xl bg-card/50 backdrop-blur-xl">
                   <div className="h-2 w-full bg-gradient-to-r from-primary to-purple-500" />
                   <CardHeader className="pt-10 px-10">
-                    <CardTitle className="text-3xl font-black tracking-tighter uppercase">Primary Intel</CardTitle>
+                    <CardTitle className="text-3xl font-black tracking-tighter uppercase">Article</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-8 p-10 pt-0">
                     <div className="space-y-4">
-                      <Label htmlFor="title" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Transmission Title</Label>
+                      <Label htmlFor="title" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Title</Label>
                       <Input
                         id="title"
-                        placeholder="The evolution of digital synapses..."
+                        placeholder="Article title"
                         value={title}
                         onChange={(e) => {
                           setTitle(e.target.value)
-                          const slugValue = e.target.value
-                            .toLowerCase()
-                            .replace(/\s+/g, '-')
-                            .replace(/[^\w\s-]+/g, '-')
-                            .substring(0, 100)
-                          setSlug(slugValue)
+                          if (!slug || slug === postSlug(title).slice(0, 100)) setSlug(postSlug(e.target.value).slice(0, 100))
                         }}
                         className="h-16 text-2xl font-bold bg-muted/30 border-2 border-muted hover:border-primary/50 focus-visible:ring-primary/20 rounded-2xl transition-all"
                         required
@@ -148,13 +153,13 @@ export default function NewBlogPost() {
 
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="content" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Core Substance (Markdown)</Label>
+                        <Label htmlFor="content" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Article text (Markdown)</Label>
                         <AIAssetsModal userId={userId} onInsert={handleAIInsert} />
                       </div>
                       <Textarea
                         id="content"
                         className="min-h-[500px] text-lg leading-relaxed bg-muted/20 border-2 border-muted focus-visible:ring-primary/20 rounded-3xl p-8 transition-all resize-none"
-                        placeholder="Start typing your vision here..."
+                        placeholder="Write or paste the article here…"
                         value={content}
                         onChange={(e) => setContent(e.target.value)}
                         required
@@ -174,7 +179,7 @@ export default function NewBlogPost() {
                   </CardHeader>
                   <CardContent className="p-8 space-y-8">
                     <div className="space-y-2">
-                      <Label htmlFor="slug" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Access URI</Label>
+                      <Label htmlFor="slug" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">URL slug</Label>
                       <Input
                         id="slug"
                         value={slug}
@@ -185,10 +190,10 @@ export default function NewBlogPost() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="excerpt" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Transmission Excerpt</Label>
+                      <Label htmlFor="excerpt" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Excerpt</Label>
                       <Textarea
                         id="excerpt"
-                        placeholder="A brief summary for the preview feed..."
+                        placeholder="Summarize the article for readers…"
                         value={excerpt}
                         onChange={(e) => setExcerpt(e.target.value)}
                         className="min-h-[100px] text-sm bg-muted/30 border-2 rounded-xl"
@@ -197,7 +202,7 @@ export default function NewBlogPost() {
 
                     <div className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border-2 border-dashed border-muted">
                       <div className="space-y-1">
-                        <Label htmlFor="published" className="text-xs font-black uppercase cursor-pointer">Live Status</Label>
+                        <Label htmlFor="published" className="text-xs font-black uppercase cursor-pointer">Published</Label>
                         <p className="text-[10px] text-muted-foreground font-medium italic">Make public immediately</p>
                       </div>
                       <input
@@ -212,10 +217,10 @@ export default function NewBlogPost() {
                     <div className="pt-4 border-t-2 border-dashed border-muted">
                       <div className="flex items-center gap-3 text-primary mb-4">
                         <CheckCircle2 className="h-5 w-5" />
-                        <span className="text-xs font-black uppercase tracking-tight">System Ready</span>
+                        <span className="text-xs font-black uppercase tracking-tight">{ready ? 'Ready to save' : 'Add a title, article and URL slug'}</span>
                       </div>
-                      <Button onClick={handleSubmit} disabled={saving} className="w-full h-14 rounded-2xl font-black uppercase tracking-tight shadow-xl shadow-primary/20">
-                        Forge Transfer
+                      <Button onClick={handleSubmit} disabled={!ready} className="w-full h-14 rounded-2xl font-black uppercase tracking-tight shadow-xl shadow-primary/20">
+                        {saving ? 'Saving…' : published ? 'Publish post' : 'Save draft'}
                       </Button>
                     </div>
                   </CardContent>

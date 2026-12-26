@@ -1,18 +1,18 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import { CodeChallengeMethod } from 'google-auth-library'
+import { googleFlow, googleLogin } from '@/lib/google-login'
+import { cookieOptions, token } from '@/lib/cookies'
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID
-const GOOGLE_REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:3000/api/auth/google/callback'
-
-export async function GET(request: NextRequest) {
-    // Build Google OAuth URL
-    const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth')
-
-    googleAuthUrl.searchParams.append('client_id', GOOGLE_CLIENT_ID!)
-    googleAuthUrl.searchParams.append('redirect_uri', GOOGLE_REDIRECT_URI)
-    googleAuthUrl.searchParams.append('response_type', 'code')
-    googleAuthUrl.searchParams.append('scope', 'openid email profile')
-    googleAuthUrl.searchParams.append('access_type', 'online')
-    googleAuthUrl.searchParams.append('prompt', 'select_account')
-
-    return NextResponse.redirect(googleAuthUrl.toString())
+export async function GET() {
+  const client = googleLogin()
+  if (!client) return NextResponse.json({ error: 'Google sign-in is not configured.' }, { status: 503 })
+  const state = token()
+  const { codeVerifier, codeChallenge } = await client.generateCodeVerifierAsync()
+  const url = client.generateAuthUrl({
+    scope: ['openid', 'email', 'profile'], state, prompt: 'select_account',
+    code_challenge: codeChallenge, code_challenge_method: CodeChallengeMethod.S256,
+  })
+  const response = NextResponse.redirect(url)
+  response.cookies.set(googleFlow, JSON.stringify({ state, codeVerifier }), { ...cookieOptions, maxAge: 600 })
+  return response
 }

@@ -1,66 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
-import { randomUUID } from 'crypto'
+import { token, digest } from '@/lib/cookies'
+import { emailConfigured, sendEmail } from '@/lib/email'
 
-// Production-ready forgot password API
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json()
-    const { email } = body
-
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email is required' },
-        { status: 400 }
-      )
-    }
-
-    // Find user by email
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() }
-    })
-
-    // Don't reveal if user exists (security best practice)
-    // But for demo, we'll show token
-    if (!user) {
-      // For security, still return success even if user doesn't exist
-      // This prevents email enumeration attacks
-      return NextResponse.json({
-        success: true,
-        message: 'If an account with this email exists, a password reset link has been sent.'
-      })
-    }
-
-    // Generate secure reset token
-    const resetToken = randomUUID()
-
-    // Set token expiration (1 hour from now)
-    const resetTokenExpires = new Date(Date.now() + 60 * 60 * 1000)
-
-    // Update user with reset token
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        resetToken,
-        resetTokenExpires
-      }
-    })
-
-    // In production, send email here with reset link
-    // Reset link: http://localhost:3000/auth/reset-password/${resetToken}
-    console.log(`Password reset token generated for ${email}: ${resetToken}`)
-
-    return NextResponse.json({
-      success: true,
-      message: 'If an account with this email exists, a password reset link has been sent.',
-      // For demo only, remove token in production:
-      resetLink: `http://localhost:3000/auth/reset-password/${resetToken}`
-    })
-  } catch (error) {
-    console.error('Forgot password error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+  const body = await request.json().catch(() => null)
+  const parsed = z.string().trim().toLowerCase().max(254).pipe(z.email()).safeParse(body?.email)
+  if (!parsed.success) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 })
+  const origin = process.env.APP_ORIGIN
+  if (!emailConfigured() || !origin || !URL.canParse(origin) || new URL(origin).protocol !== 'https:') {
+    return NextResponse.json({ error: 'Password recovery is unavailable. Contact the site owner.' }, { status: 503 })
   }
+  const response = NextResponse.json({ success: true, message: 'If the address is eligible, check your inbox.' })
+  const secret = token()
+  const resetToken = digest(secret)
+  const expires = Date.now() + 60 * 60 * 1000
+  // Avoid replacing a link in the first minute. Use the configured site origin, never a request header.
+  const updated = await prisma.user.updateMany({
+    where: {
+      email: parsed.data, password: { not: null },
+      OR: [{ resetTokenExpires: null }, { resetTokenExpires: { lt: new Date(expires - 60000) } }],
+    },
+    data: { resetToken, resetTokenExpires: new Date(expires) },
+  })
+  if (updated.count === 1) {
+    const link = new URL('/auth/reset-password/' + secret, new URL(origin).origin)
+    const delivery = await sendEmail({
+      to: parsed.data, subject: 'Reset your ModernBlog password',
+      content: '<p>Use this link once within an hour to <a href="' + link.href + '">reset your password</a>.</p><p>If you did not request this, ignore this email.</p>',
+    })
+    if (!delivery.success) {
+      await prisma.user.updateMany({
+        where: { resetToken, email: parsed.data }, data: { resetToken: null, resetTokenExpires: null },
+      })
+      console.error('Password recovery email could not be delivered.')
+    }
+  }
+  return response
 }

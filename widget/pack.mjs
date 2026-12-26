@@ -1,4 +1,4 @@
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 // Keep the installable browser package independent of the blog and its install hooks.
 const dir = new URL('../build/reader/', import.meta.url)
@@ -8,10 +8,11 @@ await copyFile(
   new URL('../public/learn/modern-quiz-auto.js', import.meta.url),
   new URL('modern-quiz-auto.js', dir),
 )
-await copyFile(new URL('../LICENSE', import.meta.url), new URL('LICENSE', dir))
+const license = await readFile(new URL('../LICENSE', import.meta.url), 'utf8')
+await writeFile(new URL('LICENSE', dir), license.replace(/\r\n?/g, '\n'))
 const manifest = {
   name: 'modernblog-quiz',
-  version: '1.1.0',
+  version: JSON.parse(await readFile(new URL('extension/manifest.json', import.meta.url), 'utf8')).version,
   private: true,
   description: 'Source-linked article quizzes with local FSRS scheduling',
   license: 'MIT',

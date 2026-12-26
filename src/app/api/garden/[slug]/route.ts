@@ -1,3 +1,4 @@
+import { practiceSettings } from '@/lib/practice-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
@@ -15,8 +16,8 @@ export async function GET(
     const normalizedSlug = slug.toLowerCase().trim()
 
     // 1. Try fetching directly
-    let note = await prisma.gardenNote.findUnique({
-      where: { slug: normalizedSlug },
+    const note = await prisma.gardenNote.findFirst({
+      where: { slug: { in: [slug.trim(), normalizedSlug] } },
       include: {
         author: {
           select: { name: true }
@@ -31,38 +32,16 @@ export async function GET(
       }
     })
 
-    // 2. Fallback for case-insensitive search (especially important for SQLite/slug variations)
-    // Note: SQLite doesn't natively support 'mode: insensitive' in Prisma without specific extensions,
-    // so we rely on our normalization and exact match, or simple findFirst.
-    if (!note) {
-      note = await (prisma.gardenNote as any).findFirst({
-        where: { slug: normalizedSlug },
-        include: {
-          author: {
-            select: { name: true }
-          },
-          tags: {
-            include: {
-              tag: {
-                select: { id: true, name: true, slug: true }
-              }
-            }
-          }
-        }
-      })
-    }
-
     if (!note) {
       return NextResponse.json({ error: 'Note not found' }, { status: 404 })
     }
 
-    // 3. Update view count
-    await prisma.gardenNote.update({
-      where: { id: note.id },
-      data: { viewCount: { increment: 1 } }
+    const { recallQuestions, ...article } = note
+    await prisma.gardenNote.updateMany({
+      where: { id: note.id, updatedAt: note.updatedAt },
+      data: { viewCount: { increment: 1 }, updatedAt: note.updatedAt },
     })
-
-    return NextResponse.json(note)
+    return NextResponse.json({ ...article, ...await practiceSettings(recallQuestions) })
   } catch (error) {
     console.error('API Error:', error)
     return NextResponse.json(

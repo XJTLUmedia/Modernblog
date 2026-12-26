@@ -45,7 +45,7 @@ export default function AdminPosts() {
     post.title.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, revision: number) => {
     if (!confirm('Are you sure you want to delete this post?')) {
       return
     }
@@ -54,7 +54,7 @@ export default function AdminPosts() {
       const response = await fetch(`/api/admin/posts`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
+        body: JSON.stringify({ id, revision })
       })
 
       if (response.ok) {
@@ -185,7 +185,7 @@ export default function AdminPosts() {
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive gap-2"
-                          onClick={() => handleDelete(post.id)}
+                          onClick={() => handleDelete(post.id, post.revision)}
                         >
                           <Trash2 className="h-4 w-4" />
                           Delete

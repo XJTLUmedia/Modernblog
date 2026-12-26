@@ -18,8 +18,7 @@ export async function GET(request: NextRequest) {
             totalNodes: postsCount + notesCount + projectsCount
         });
 
-    } catch (error: any) {
-        console.error("Stats Error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch {
+        return NextResponse.json({ error: "Statistics are unavailable." }, { status: 500 });
     }
 }

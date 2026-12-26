@@ -35,6 +35,7 @@ interface AISearchProps {
 }
 
 export function AISearch({ trigger }: AISearchProps) {
+    const [useAI, setUseAI] = useState(false)
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
     const [isSearching, setIsSearching] = useState(false)
@@ -60,7 +61,7 @@ export function AISearch({ trigger }: AISearchProps) {
 
     const handleSearch = async (overrideQuery?: string) => {
         const searchInput = overrideQuery || query
-        if (!searchInput.trim()) return
+        if (!searchInput.trim() || isSearching) return
 
         const newUserMessage: Message = { role: 'user', content: searchInput }
         setMessages(prev => [...prev, newUserMessage])
@@ -69,12 +70,12 @@ export function AISearch({ trigger }: AISearchProps) {
 
         try {
             // Prepare history (excluding current user message which is separate in the prompt)
-            const history = messages.map(m => ({ role: m.role, content: m.content }))
+            const history = useAI ? messages.slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 4000) })) : []
 
             const response = await fetch('/api/search', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: searchInput, history, limit: 10 })
+                body: JSON.stringify({ query: searchInput, history, useAI, limit: 10 })
             })
 
             if (!response.ok) throw new Error('Search failed')
@@ -93,7 +94,7 @@ export function AISearch({ trigger }: AISearchProps) {
 
             const aiAssistantMessage: Message = {
                 role: 'assistant',
-                content: data.answer || "Interaction complete.",
+                content: data.isFallback ? 'OpenAI is unavailable. Showing local results. ' + data.answer : data.answer,
                 results: mappedResults
             }
 
@@ -102,7 +103,7 @@ export function AISearch({ trigger }: AISearchProps) {
             console.error('AI Search Error:', err)
             setMessages(prev => [...prev, {
                 role: 'assistant',
-                content: "Transmission error. Neural link unstable. Please retry."
+                content: "Search failed. Check your connection and try again."
             }])
         } finally {
             setIsSearching(false)
@@ -120,7 +121,7 @@ export function AISearch({ trigger }: AISearchProps) {
                 {trigger || (
                     <Button variant="outline" className="relative w-full justify-start text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64 border-2 hover:bg-primary/5 transition-all">
                         <Search className="mr-2 h-4 w-4" />
-                        <span className="hidden lg:inline-flex">Search with AI...</span>
+                        <span className="hidden lg:inline-flex">Search articles…</span>
                         <span className="inline-flex lg:hidden">Search...</span>
                         <kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex">
                             <span className="text-xs">⌘</span>K
@@ -131,23 +132,16 @@ export function AISearch({ trigger }: AISearchProps) {
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="sm:max-w-[900px] p-0 overflow-hidden gap-0 border-primary/20 shadow-[0_0_50px_-12px_rgba(0,0,0,0.3)] bg-background/95 backdrop-blur-2xl">
-                    <DialogTitle className="sr-only">Neural Librarian Interface</DialogTitle>
+                    <DialogTitle className="sr-only">Search the site</DialogTitle>
                     <DialogDescription className="sr-only">
-                        Multi-round AI search and knowledge integration system.
+                        Search local articles, notes and projects.
                     </DialogDescription>
 
-                    <div className="flex flex-col h-[750px]">
-                        {/* Status Bar */}
-                        <div className="px-6 py-2 border-b bg-muted/30 flex items-center justify-between text-[10px] font-black uppercase tracking-widest text-primary/60">
-                            <div className="flex items-center gap-4">
-                                <span className="flex items-center gap-1.5"><div className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" /> Neural Link: Online</span>
-                                <span className="flex items-center gap-1.5">Model: GPT-4o-Librarian</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <History className="h-3 w-3" />
-                                {messages.length} Rounds Active
-                            </div>
-                        </div>
+                    <div className="flex flex-col h-[min(750px,90dvh)]">
+                        <label className="flex items-center gap-2 border-b px-6 py-3 pr-12 text-xs">
+                            <input type="checkbox" checked={useAI} disabled={isSearching} onChange={e => setUseAI(e.target.checked)} />
+                            Send this search, recent messages and site excerpts to OpenAI (sign-in and key required)
+                        </label>
 
                         {/* Search Bar - Fixed at top */}
                         <div className="px-6 py-4 flex items-center gap-4 bg-background border-b z-10">
@@ -155,7 +149,7 @@ export function AISearch({ trigger }: AISearchProps) {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                                 <input
                                     className="w-full bg-muted/30 border-2 border-transparent focus:border-primary/20 focus:bg-background h-14 pl-11 pr-4 rounded-2xl outline-none text-lg font-medium transition-all placeholder:text-muted-foreground/50"
-                                    placeholder="Ask the Librarian anything..."
+                                    maxLength={1500} placeholder="Search articles, notes and projects…"
                                     value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                     onKeyDown={(e) => e.key === 'Enter' && handleSearch()}

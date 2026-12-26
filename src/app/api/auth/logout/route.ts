@@ -1,14 +1,11 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { clearAuthCookies, sessionKey } from '@/lib/cookies'
 
-export async function POST() {
-    const response = NextResponse.json({ success: true })
-
-    // Clear authentication cookies
-    response.cookies.delete('user_id')
-    response.cookies.delete('user_role')
-    response.cookies.delete('is_admin')
-    response.cookies.delete('user_name')
-    response.cookies.delete('logged_in')
-
-    return response
+export async function POST(request: NextRequest) {
+  const key = sessionKey(request)
+  if (key) await prisma.session.deleteMany({ where: { sessionToken: key } })
+  const response = NextResponse.json({ success: true })
+  clearAuthCookies(response)
+  return response
 }

@@ -24,6 +24,7 @@ import { AISearch } from '@/components/AISearch'
 
 const navLinks = [
     { href: '/blog', label: 'Blog', icon: BookOpen },
+    { href: '/learn/index.html', label: 'Learn', icon: Sparkles },
     { href: '/garden', label: 'Garden', icon: Sprout },
     { href: '/forge', label: 'Projects', icon: Hammer },
     { href: '/hub', label: 'Hub', icon: LayoutDashboard },
@@ -110,7 +111,7 @@ export function Navbar() {
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" className="relative h-9 w-9 rounded-full ml-2 ring-offset-background transition-all hover:ring-2 hover:ring-primary/20">
                                         <Avatar className="h-9 w-9">
-                                            <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`} alt={user?.name || 'User'} />
+                                            <AvatarImage src={user?.avatar ?? undefined} alt={user?.name || 'User'} />
                                             <AvatarFallback>{user?.name?.[0] || 'U'}</AvatarFallback>
                                         </Avatar>
                                     </Button>

@@ -1,71 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { Prisma } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import { setAuthCookies } from '@/lib/cookies'
+import { z } from 'zod'
+import { startSession } from '@/lib/cookies'
+import { passwordRule, validPassword } from '@/lib/password'
+import { prisma } from '@/lib/prisma'
 
-// Production-ready register API
+const registration = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string(),
+})
+
 export async function POST(request: NextRequest) {
+  const parsed = registration.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'Enter a name and valid email.' }, { status: 400 })
+  const { name, email, password } = parsed.data
+  if (!validPassword(password)) return NextResponse.json({ error: passwordRule }, { status: 400 })
+  const conflict = () => NextResponse.json({ error: 'That address is unavailable.' }, { status: 409 })
+  if (email === process.env.ADMIN_EMAIL?.toLowerCase().trim()) return conflict()
   try {
-    const body = await request.json()
-    const { name, email, password } = body
-
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: 'Name, email, and password are required' },
-        { status: 400 }
-      )
-    }
-
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() }
-    })
-
-    if (existingUser) {
-      return NextResponse.json(
-        { error: 'User with this email already exists' },
-        { status: 409 }
-      )
-    }
-
-    // Hash password with bcrypt (saltRounds: 10)
-    const hashedPassword = await bcrypt.hash(password, 10)
-
-    // Determine role based on email
-    const role = email.toLowerCase() === (process.env.ADMIN_EMAIL || '').toLowerCase().trim() ? 'admin' : 'subscriber'
-
-    // Create user in database
     const user = await prisma.user.create({
-      data: {
-        email: email.toLowerCase(),
-        name,
-        password: hashedPassword,
-        role
-      }
+      data: { email, name, password: await bcrypt.hash(password, 12), role: 'subscriber' },
+      select: { id: true, email: true, name: true, role: true },
     })
-
-    // Create response with cookies
-    const response = NextResponse.json({
-      success: true,
-      message: 'Registration successful',
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        name: user.name,
-        isAdmin: user.role === 'admin'
-      }
-    })
-
-    // Set cookies for authentication
-    setAuthCookies(response, user)
-
-    return response
-  } catch (error) {
-    console.error('Registration error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    const response = NextResponse.json({ success: true, user: { ...user, isAdmin: false } })
+    return await startSession(request, response, user.id)
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return conflict()
+    throw e
   }
 }

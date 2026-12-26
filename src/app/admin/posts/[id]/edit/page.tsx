@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PostPreview } from '@/components/admin/PostPreview'
+import { postSlug } from '@/lib/post-slug'
 import { QuizField, serializePractice, quizFieldValue } from '@/components/admin/QuizField'
 import { Textarea } from '@/components/ui/textarea'
 import { Navbar } from '@/components/Navbar'
@@ -18,10 +20,14 @@ import { useAuth } from '@/hooks/use-auth'
 
 export default function EditBlogPost() {
   const params = useParams()
+  const id = params?.id as string
+  return <PostEditor key={id} id={id} />
+}
+
+function PostEditor({ id }: { id: string }) {
   const router = useRouter()
   const { user } = useAuth()
   const userId = user?.id || ""
-  const id = params?.id as string
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [content, setContent] = useState('')
@@ -29,22 +35,37 @@ export default function EditBlogPost() {
   const [published, setPublished] = useState(false)
   const [recallQuestions, setRecallQuestions] = useState('')
   const [mnemonics, setMnemonics] = useState('')
+  const [revision, setRevision] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const ready = !!title.trim() && !!content.trim() && !!postSlug(slug) && !saving
+  const edit = () => {
+    setPreview(false)
+    window.scrollTo(0, 0)
+  }
 
   useEffect(() => {
     if (!id) return
 
+    const controller = new AbortController()
     const fetchPost = async () => {
       try {
         const response = await fetch(`/api/admin/posts?id=${encodeURIComponent(id)}`, {
+          signal: controller.signal,
           credentials: 'include'
         })
-        if (response.ok) {
+        if (!response.ok) throw new Error("Check your access and reload this post.")
+        {
           const posts = await response.json()
           const post = Array.isArray(posts) ? posts.find((p: any) => p.id === id) : null
 
+          if (controller.signal.aborted) return
           if (post) {
+            setRevision(post.revision)
+            setRecallQuestions('')
+            setMnemonics('')
             setTitle(post.title || '')
             setSlug(post.slug || '')
             setContent(post.content || '')
@@ -59,21 +80,24 @@ export default function EditBlogPost() {
               setMnemonics(Array.isArray(m) ? m.join('\n') : '')
             }
           } else {
-            console.error('Post not found')
+            setLoadError('This post no longer exists.')
           }
         }
       } catch (error) {
-        console.error('Error fetching post:', error)
+        if (!controller.signal.aborted) setLoadError('Could not load the post safely. Reload it before editing.')
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
 
-    fetchPost()
+    void fetchPost()
+    return () => controller.abort()
   }, [id])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!ready) return
+    if (revision === null || loadError || saving) return
     setSaving(true)
 
     try {
@@ -83,8 +107,9 @@ export default function EditBlogPost() {
         credentials: 'include',
         body: JSON.stringify({
           id,
+          revision,
           title,
-          slug: slug.toLowerCase().replace(/\s+/g, '-').replace(/[^\w\s-]+/g, '-'),
+          slug: postSlug(slug),
           content,
           excerpt,
           published,
@@ -108,13 +133,15 @@ export default function EditBlogPost() {
     }
   }
 
+  if (loadError) return <main className="max-w-3xl mx-auto p-12"><p role="alert">{loadError}</p><Link className="underline" href="/admin/posts">Back to posts</Link></main>
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
         <Navbar />
         <div className="flex-1 flex flex-col items-center justify-center space-y-4">
           <Loader2 className="h-12 w-12 text-primary animate-spin" />
-          <p className="text-sm font-black uppercase tracking-widest text-muted-foreground animate-pulse">Syncing Intel...</p>
+          <p className="text-sm font-black uppercase tracking-widest text-muted-foreground animate-pulse">Loading article…</p>
         </div>
         <Footer />
       </div>
@@ -136,28 +163,29 @@ export default function EditBlogPost() {
                 </Button>
               </Link>
               <div className="h-4 w-px bg-border hidden sm:block" />
-              <h2 className="text-sm font-black uppercase tracking-widest hidden sm:block">Refining <span className="text-primary">Existing Intel</span></h2>
+              <h2 className="text-sm font-black uppercase tracking-widest hidden sm:block">Edit <span className="text-primary">post</span></h2>
             </div>
 
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" className="hidden sm:flex gap-2 font-bold border-2">
+              <Button variant="outline" size="sm" className="gap-2 font-bold border-2" aria-pressed={preview} disabled={!content.trim()} onClick={() => preview ? edit() : setPreview(true)}>
                 <Eye className="h-4 w-4" />
-                Preview
+                {preview ? 'Edit' : 'Preview'}
               </Button>
-              <Button onClick={handleSubmit} disabled={saving} size="sm" className="gap-2 font-black uppercase tracking-tight shadow-lg shadow-primary/20 px-6">
+              <Button onClick={handleSubmit} disabled={!ready} size="sm" className="gap-2 font-black uppercase tracking-tight shadow-lg shadow-primary/20 px-6">
                 {saving ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Save className="h-4 w-4" />
                 )}
-                {saving ? 'Saving...' : 'Commit Changes'}
+                {saving ? 'Saving…' : published ? 'Save published post' : 'Save draft'}
               </Button>
             </div>
           </div>
         </div>
       </div>
 
-      <main className="flex-1 py-12 relative overflow-hidden">
+      {preview && <PostPreview title={title} content={content} questions={recallQuestions} onEdit={edit} />}
+      <main hidden={preview} className="flex-1 py-12 relative overflow-hidden">
         {/* Dynamic Background */}
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] -z-10 animate-pulse" />
         <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-purple-500/5 rounded-full blur-[120px] -z-10" />
@@ -174,14 +202,14 @@ export default function EditBlogPost() {
                 <Card className="border-4 rounded-[2.5rem] overflow-hidden shadow-2xl bg-card/50 backdrop-blur-xl">
                   <div className="h-2 w-full bg-gradient-to-r from-primary to-purple-500" />
                   <CardHeader className="pt-10 px-10">
-                    <CardTitle className="text-3xl font-black tracking-tighter uppercase">Primary Intel</CardTitle>
+                    <CardTitle className="text-3xl font-black tracking-tighter uppercase">Article</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-8 p-10 pt-0">
                     <div className="space-y-4">
-                      <Label htmlFor="title" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Transmission Title</Label>
+                      <Label htmlFor="title" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Title</Label>
                       <Input
                         id="title"
-                        placeholder="The evolution of digital synapses..."
+                        placeholder="Article title"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         className="h-16 text-2xl font-bold bg-muted/30 border-2 border-muted hover:border-primary/50 focus-visible:ring-primary/20 rounded-2xl transition-all"
@@ -191,13 +219,13 @@ export default function EditBlogPost() {
 
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <Label htmlFor="content" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Core Substance (Markdown)</Label>
+                        <Label htmlFor="content" className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground ml-1">Article text (Markdown)</Label>
                         <AIAssetsModal userId={userId} onInsert={(text) => setContent(prev => prev + '\n' + text)} />
                       </div>
                       <Textarea
                         id="content"
                         className="min-h-[500px] text-lg leading-relaxed bg-muted/20 border-2 border-muted focus-visible:ring-primary/20 rounded-3xl p-8 transition-all resize-none"
-                        placeholder="Start typing your vision here..."
+                        placeholder="Write or paste the article here…"
                         value={content}
                         onChange={(e) => setContent(e.target.value)}
                         required
@@ -217,7 +245,7 @@ export default function EditBlogPost() {
                   </CardHeader>
                   <CardContent className="p-8 space-y-8">
                     <div className="space-y-2">
-                      <Label htmlFor="slug" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Access URI</Label>
+                      <Label htmlFor="slug" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">URL slug</Label>
                       <Input
                         id="slug"
                         value={slug}
@@ -228,10 +256,10 @@ export default function EditBlogPost() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="excerpt" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Transmission Excerpt</Label>
+                      <Label htmlFor="excerpt" className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Excerpt</Label>
                       <Textarea
                         id="excerpt"
-                        placeholder="A brief summary for the preview feed..."
+                        placeholder="Summarize the article for readers…"
                         value={excerpt}
                         onChange={(e) => setExcerpt(e.target.value)}
                         className="min-h-[100px] text-sm bg-muted/30 border-2 rounded-xl"
@@ -240,7 +268,7 @@ export default function EditBlogPost() {
 
                     <div className="flex items-center justify-between p-4 bg-muted/30 rounded-2xl border-2 border-dashed border-muted">
                       <div className="space-y-1">
-                        <Label htmlFor="published" className="text-xs font-black uppercase cursor-pointer">Live Status</Label>
+                        <Label htmlFor="published" className="text-xs font-black uppercase cursor-pointer">Published</Label>
                         <p className="text-[10px] text-muted-foreground font-medium italic">Visible to the public</p>
                       </div>
                       <input
@@ -257,8 +285,8 @@ export default function EditBlogPost() {
                         <CheckCircle2 className="h-5 w-5" />
                         <span className="text-xs font-black uppercase tracking-tight">Post ID: {id.substring(0, 8)}...</span>
                       </div>
-                      <Button onClick={handleSubmit} disabled={saving} className="w-full h-14 rounded-2xl font-black uppercase tracking-tight shadow-xl shadow-primary/20">
-                        {saving ? 'Syncing...' : 'Update Transfer'}
+                      <Button onClick={handleSubmit} disabled={!ready} className="w-full h-14 rounded-2xl font-black uppercase tracking-tight shadow-xl shadow-primary/20">
+                        {saving ? 'Saving…' : published ? 'Save published post' : 'Save draft'}
                       </Button>
                     </div>
                   </CardContent>
@@ -296,4 +324,3 @@ export default function EditBlogPost() {
     </div>
   )
 }
-

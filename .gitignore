@@ -56,3 +56,17 @@ server.log
 # Local dev artifacts
 data/
 *.old
+
+.env.*
+!.env.example
+/db_dump.txt
+*.db-wal
+*.db-shm
+
+# Local snapshots, build logs and operator tools
+/db/
+/.vscode/mcp.json
+/build_log.txt
+/worklog.md
+/temp-seed.cjs
+/check-user-role.cjs

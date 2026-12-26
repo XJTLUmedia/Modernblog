@@ -7,11 +7,10 @@ export async function GET() {
         await prisma.$queryRaw`SELECT 1`;
 
         return NextResponse.json(
-            { status: "operational", message: "All systems functional" },
+            { status: "operational", message: "Database connection available" },
             { status: 200 }
         );
-    } catch (error) {
-        console.error("System Status Check Failed:", error);
+    } catch {
         return NextResponse.json(
             { status: "degraded", message: "Database connection failed" },
             { status: 500 }

@@ -1,3 +1,4 @@
+import { verifyAuth } from '@/lib/auth'
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import OpenAI from "openai";
@@ -6,17 +7,19 @@ import { resolveApiKey } from "@/lib/api-keys";
 export async function POST(request: NextRequest) {
     try {
         const { prompt } = await request.json();
-        const userId = request.cookies.get('user_id')?.value;
+        const account = await verifyAuth(request)
+        if (!account) return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 })
+        const userId = account.id
 
         if (!prompt) return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
 
         const openaiKey = await resolveApiKey(userId, 'OPENAI_API_KEY');
 
         if (!openaiKey) {
-            return NextResponse.json({ error: "No OpenAI API key available. Please configure your key in Settings → API Keys." }, { status: 500 });
+            return NextResponse.json({ error: "No OpenAI API key available. Please configure your key in Settings → API Keys." }, { status: 503 });
         }
 
-        const openai = new OpenAI({ apiKey: openaiKey });
+        const openai = new OpenAI({ apiKey: openaiKey, baseURL: 'https://api.openai.com/v1', maxRetries: 0, timeout: 60_000 });
 
         // Call DALL-E 3
         const response = await openai.images.generate({
@@ -45,8 +48,7 @@ export async function POST(request: NextRequest) {
         }
 
         return NextResponse.json({ url: imageUrl });
-    } catch (error: any) {
-        console.error("AI Image Gen Error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+    } catch {
+        return NextResponse.json({ error: 'Provider request unavailable. Check your settings and retry.' }, { status: 503 })
     }
 }

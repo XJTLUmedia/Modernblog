@@ -1,63 +1,62 @@
-import { prisma } from "@/lib/prisma";
+import { CompactEncrypt, compactDecrypt } from 'jose'
+import { z } from 'zod'
+import { prisma } from '@/lib/prisma'
 
-/**
- * Resolve an API key: first check user's stored keys in the database,
- * then fall back to environment variables.
- */
-export async function resolveApiKey(
-    userId: string | undefined | null,
-    keyName: string
-): Promise<string | undefined> {
-    // Try user-specific key first
-    if (userId) {
-        try {
-            const user = await prisma.user.findUnique({
-                where: { id: userId },
-                select: { apiKeys: true },
-            });
+export const supportedKeys = ['OPENAI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_CX', 'REPLICATE_API_TOKEN'] as const
+export const supportedKey = z.enum(supportedKeys)
+export type ProviderKey = (typeof supportedKeys)[number]
+const schema = z.record(z.string(), z.string())
+const prefix = 'jwe.1.'
+const encoding = new TextEncoder()
 
-            if (user?.apiKeys) {
-                const keys = JSON.parse(user.apiKeys);
-                if (keys[keyName]) {
-                    return keys[keyName];
-                }
-            }
-        } catch {
-            // Fall through to env var
-        }
-    }
-
-    // Fallback to environment variable
-    return process.env[keyName];
+export function keySecret() {
+  const value = process.env.MODERNBLOG_KEY_ENCRYPTION_SECRET
+  if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null
+  const bytes = Buffer.from(value, 'base64url')
+  return bytes.length === 32 && bytes.toString('base64url') === value ? bytes : null
 }
 
-/**
- * Resolve multiple API keys at once (single DB query).
- */
-export async function resolveApiKeys(
-    userId: string | undefined | null,
-    keyNames: string[]
-): Promise<Record<string, string | undefined>> {
-    const result: Record<string, string | undefined> = {};
+export const legacyKeys = (stored: string | null) => !!stored && !stored.startsWith(prefix)
 
-    let userKeys: Record<string, string> = {};
-    if (userId) {
-        try {
-            const user = await prisma.user.findUnique({
-                where: { id: userId },
-                select: { apiKeys: true },
-            });
-            if (user?.apiKeys) {
-                userKeys = JSON.parse(user.apiKeys);
-            }
-        } catch {
-            // Fall through
-        }
-    }
+export async function sealKeys(userId: string, keys: Record<string, string>) {
+  if (!Object.keys(keys).length) return null
+  const secret = keySecret()
+  if (!secret) throw new Error('Personal key storage is unavailable.')
+  const data = encoding.encode(JSON.stringify({ userId, keys }))
+  const encrypted = await new CompactEncrypt(data)
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'modernblog-keys' })
+    .encrypt(secret)
+  return prefix + encrypted
+}
 
-    for (const key of keyNames) {
-        result[key] = userKeys[key] || process.env[key];
-    }
+export async function readKeys(userId: string, stored: string | null, allowMigration = false): Promise<Record<string, string>> {
+  if (!stored) return {}
+  if (legacyKeys(stored)) {
+    if (!allowMigration) throw new Error('Review your saved credentials in Settings.')
+    return schema.parse(JSON.parse(stored))
+  }
+  const secret = keySecret()
+  if (!secret) throw new Error('Personal key storage is unavailable.')
+  const { plaintext, protectedHeader } = await compactDecrypt(stored.slice(prefix.length), secret, {
+    keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
+  })
+  const data = JSON.parse(new TextDecoder().decode(plaintext))
+  if (protectedHeader.typ !== 'modernblog-keys' || data.userId !== userId)
+    throw new Error('Could not read personal keys.')
+  return schema.parse(data.keys)
+}
 
-    return result;
+export async function resolveApiKeys(userId: string | null | undefined, names: ProviderKey[]) {
+  const result: Partial<Record<ProviderKey, string>> = {}
+  if (!userId) return result
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, apiKeys: true } })
+  if (!user) return result
+  const stored = await readKeys(userId, user.apiKeys)
+  const shared = user.role.toLowerCase().trim() === 'admin' || process.env.MODERNBLOG_SHARE_PROVIDER_KEYS === 'true'
+  for (const name of names) result[name] = stored[name] || (shared ? process.env[name] : undefined)
+  return result
+}
+
+export async function resolveApiKey(userId: string | null | undefined, name: ProviderKey) {
+  return (await resolveApiKeys(userId, [name]))[name]
 }

@@ -1,41 +1,18 @@
-/**
- * Production-ready email utility wrapper.
- * In development/scaffold mode, it logs to the console.
- * In production, it uses the provided EMAIL_API_KEY.
- */
+// Outbound email is opt-in. Never use the application log as a delivery channel.
+export const emailConfigured = () => !!process.env.EMAIL_API_KEY && !!process.env.EMAIL_FROM
 
 export async function sendEmail({ to, subject, content }: { to: string; subject: string; content: string }) {
-    const apiKey = process.env.EMAIL_API_KEY
-
-    if (!apiKey) {
-        console.log('--- EMAIL SIMULATION ---')
-        console.log(`To: ${to}`)
-        console.log(`Subject: ${subject}`)
-        console.log(`Content: ${content}`)
-        console.log('------------------------')
-        return { success: true, message: 'Email logged to console (no API key configured)' }
-    }
-
-    // Example implementation for an email service (like Resend)
-    try {
-        const response = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${apiKey}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                from: 'Modern Blog <onboarding@resend.dev>',
-                to: [to],
-                subject: subject,
-                html: content
-            })
-        })
-
-        const data = await response.json()
-        return { success: response.ok, data }
-    } catch (error) {
-        console.error('Email service error:', error)
-        return { success: false, error: 'Failed to send email' }
-    }
+  if (!emailConfigured()) return { success: false }
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + process.env.EMAIL_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject, html: content }),
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+    })
+    return { success: response.ok }
+  } catch {
+    return { success: false }
+  }
 }

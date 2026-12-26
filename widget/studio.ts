@@ -29,7 +29,7 @@ let prompt = ''
 let pasted = ''
 let selected = 0
 let approved = false
-let hosted = true
+let hosted = location.hostname === 'xjtlumedia.github.io'
 let message = ''
 let timeout: number
 const value = (e: Event) => (e.currentTarget as HTMLInputElement).value
@@ -52,7 +52,7 @@ function select(index: number) {
   root.querySelector<HTMLInputElement>('#prompt')?.focus()
 }
 
-function updateArticle(text: string, automatic = false) {
+function updateArticle(text: string, automatic = false, parsed?: Block[]) {
   sourceMode = 'article'
   blocks = []
   article = text
@@ -60,7 +60,7 @@ function updateArticle(text: string, automatic = false) {
   articleError = ''
   prompt = ''
   try {
-    blocks = markdownBlocks(article)
+    blocks = parsed ?? markdownBlocks(article)
     paragraphs = blocks.map((b) => b.text)
     if (paragraphs.length) prompt = draftPrompt(paragraphs)
   } catch (e) {
@@ -101,10 +101,14 @@ async function openFile(ev: Event) {
       pasted = content
       loadDraft()
     } else {
+      if (!/\.(?:markdown|md|txt)$/i.test(file.name) || content.includes('\0'))
+        throw new Error('Choose a Markdown, text or quiz JSON file.')
+      const parsed = markdownBlocks(content)
+      if (!parsed.length) throw new Error('No article paragraphs found. Your draft is unchanged.')
       if ((hasDraft() || article.trim()) && !confirm('Replace the current article and its questions?')) return
       quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
       selected = 0
-      updateArticle(content, true)
+      updateArticle(content, true, parsed)
       notify(
         hasDraft()
           ? 'Draft generated locally. Review it below.'
@@ -491,23 +495,36 @@ function draw() {
   )
 }
 async function openStudio() {
+  const transfer = location.hash.match(/^#draft-([0-9a-f]{32})$/)
+  if (transfer && /^https?:$/.test(location.protocol) && typeof BroadcastChannel === 'function') {
+    history.replaceState(null, '', location.pathname + location.search)
+    const channel = new BroadcastChannel('modernblog-draft-' + transfer[1])
+    render(html`<p role="status">Opening your generated quiz…</p>`, root)
+    const timer = setTimeout(() => {
+      channel.close()
+      notify('The original tab did not respond. Save the draft there and open its JSON file here.')
+    }, 10000)
+    channel.onmessage = event => {
+      if (event.origin !== location.origin || typeof event.data !== 'string' || event.data.length > 1100000) return
+      channel.close()
+      clearTimeout(timer)
+      pasted = event.data
+      loadDraft()
+    }
+    channel.postMessage('ready')
+    return
+  }
   const tutorial = new URLSearchParams(location.search).get('tutorial')
   if (tutorial === 'auto' || tutorial === 'cache') {
     render(html`<p role="status">Opening the caching tutorial…</p>`, root)
     try {
-      const [source, questions] = await Promise.all(
-        ['cache.md', 'cache.json'].map(async (file) => {
-          const response = await fetch(file, { signal: AbortSignal.timeout(10000) })
-          if (!response.ok) throw new Error()
-          return response.text()
-        }),
-      )
+      const { article: source, quiz: reviewed } = JSON.parse(document.querySelector('#tutorial-data')!.textContent!)
       if (tutorial === 'auto') {
         updateArticle(source)
         quiz = generateQuiz(blocks, { id: 'modernblog-auto-cache', title: 'From this article' })
         changed()
       } else {
-        quiz = parseQuiz(questions)
+        quiz = parseQuiz(JSON.stringify(reviewed))
         updateArticle(source)
       }
       return

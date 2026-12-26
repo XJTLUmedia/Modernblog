@@ -23,23 +23,22 @@ export function CommentSection({ postId, gardenNoteId }: CommentSectionProps) {
     const { user, authenticated } = useAuth()
     const { toast } = useToast()
 
-    const fetchComments = async () => {
-        try {
-            const query = postId ? `postId=${postId}` : `gardenNoteId=${gardenNoteId}`
-            const res = await fetch(`/api/comments?${query}`)
-            if (res.ok) {
-                const data = await res.json()
-                setComments(data)
-            }
-        } catch (error) {
-            console.error('Failed to fetch comments', error)
-        } finally {
-            setLoading(false)
-        }
-    }
-
+    const [loadFailed, setLoadFailed] = useState(false)
     useEffect(() => {
-        fetchComments()
+        const controller = new AbortController()
+        const query = new URLSearchParams(postId ? { postId } : { gardenNoteId: gardenNoteId ?? '' })
+        fetch('/api/comments?' + query, { signal: controller.signal })
+            .then(async res => {
+                if (!res.ok) throw new Error()
+                const data = await res.json()
+                if (!controller.signal.aborted) {
+                    setComments(data)
+                    setLoadFailed(false)
+                }
+            })
+            .catch(() => { if (!controller.signal.aborted) setLoadFailed(true) })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+        return () => controller.abort()
     }, [postId, gardenNoteId])
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -61,7 +60,7 @@ export function CommentSection({ postId, gardenNoteId }: CommentSectionProps) {
             if (!res.ok) throw new Error('Failed to post')
 
             const newComment = await res.json()
-            setComments([newComment, ...comments])
+            setComments(previous => [newComment, ...previous])
             setContent('')
             toast({ title: 'Comment posted!' })
         } catch (error) {
@@ -78,11 +77,12 @@ export function CommentSection({ postId, gardenNoteId }: CommentSectionProps) {
                 <h2 className="text-2xl font-black tracking-tight">Discussion ({comments.length})</h2>
             </div>
 
+            {loadFailed && <p role="alert">Could not load comments. Reload the page to retry.</p>}
             {authenticated ? (
                 <form onSubmit={handleSubmit} className="mb-10 bg-muted/5 p-6 rounded-2xl border-2 border-muted/50">
                     <div className="flex gap-4">
                         <Avatar>
-                            <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email}`} />
+                            <AvatarImage src={user?.avatar ?? undefined} />
                             <AvatarFallback>ME</AvatarFallback>
                         </Avatar>
                         <div className="flex-1 space-y-4">
@@ -92,7 +92,7 @@ export function CommentSection({ postId, gardenNoteId }: CommentSectionProps) {
                                 onChange={(e) => setContent(e.target.value)}
                                 className="bg-background min-h-[100px]"
                             />
-                            <Button type="submit" disabled={submitting || !content.trim()} className="font-bold">
+                            <Button type="submit" disabled={loading || submitting || !content.trim()} className="font-bold">
                                 {submitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
                                 Post Comment
                             </Button>
@@ -117,7 +117,7 @@ export function CommentSection({ postId, gardenNoteId }: CommentSectionProps) {
                     comments.map((comment) => (
                         <div key={comment.id} className="flex gap-4 p-6 bg-card rounded-2xl border shadow-sm">
                             <Avatar>
-                                <AvatarImage src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.author?.email}`} />
+                                <AvatarImage src={comment.author?.avatar ?? undefined} />
                                 <AvatarFallback><User className="h-4 w-4" /></AvatarFallback>
                             </Avatar>
                             <div className="flex-1">

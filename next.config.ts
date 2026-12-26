@@ -9,7 +9,9 @@ const nextConfig: NextConfig = {
     "openai",
     "bcryptjs",
     "replicate",
-    "cheerio",
+    "jsdom",
+    "request-filtering-agent",
+    "sharp",
   ],
 
   async headers() {
@@ -44,6 +46,11 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     return [
+      {
+        source: "/learn",
+        destination: "/learn/index.html",
+        permanent: false,
+      },
       {
         source: "/projects",
         destination: "/forge",

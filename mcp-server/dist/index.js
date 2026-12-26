@@ -56,7 +56,7 @@ async function executeTool(toolDef, args) {
         if (!api.isAuthenticated()) {
             return JSON.stringify({
                 error: "Admin authentication required. Use auth_login with admin credentials first.",
-                hint: "Login with an account that has role='admin' or matches ADMIN_EMAIL.",
+                hint: "Login with an account that has role='admin'.",
             });
         }
         if (!api.isAdmin()) {
@@ -139,7 +139,7 @@ async function executeTool(toolDef, args) {
     }
     // ── Post-call session management ──────────────────────────────
     // After login: capture user session from response
-    if (toolDef.name === "auth_login" && isSuccessfulLogin(result)) {
+    if (["auth_login", "auth_register"].includes(toolDef.name) && isSuccessfulLogin(result)) {
         const loginData = result;
         const user = loginData.user;
         api.setSession({
@@ -155,6 +155,8 @@ async function executeTool(toolDef, args) {
         api.clearSession();
     }
     // After auth_check: refresh session state
+    if (toolDef.name === "auth_check" && !isAuthCheckSuccess(result))
+        api.clearSession();
     if (toolDef.name === "auth_check" && isAuthCheckSuccess(result)) {
         const checkData = result;
         const user = checkData.user;

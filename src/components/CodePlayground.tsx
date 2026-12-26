@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -78,10 +78,11 @@ export function CodePlayground() {
     const [isRunning, setIsRunning] = useState(false)
     const [copied, setCopied] = useState(false)
 
-    useEffect(() => {
-        setCode(EXAMPLES[language])
+    function selectLanguage(next: Language) {
+        setLanguage(next)
+        setCode(EXAMPLES[next])
         setOutput([])
-    }, [language])
+    }
 
     const executeCode = async () => {
         setIsRunning(true)
@@ -154,7 +155,7 @@ export function CodePlayground() {
                     </TabsList>
 
                     <div className="flex items-center gap-3">
-                        <Select value={language} onValueChange={(val) => setLanguage(val as Language)}>
+                        <Select value={language} onValueChange={(val) => selectLanguage(val as Language)}>
                             <SelectTrigger className="w-[180px] bg-zinc-800 border-zinc-700">
                                 <SelectValue />
                             </SelectTrigger>

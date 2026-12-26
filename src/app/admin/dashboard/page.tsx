@@ -25,10 +25,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (authLoading) return
-    if (!authenticated || !isAdmin) {
-      setStatsLoading(false)
-      return
-    }
+    if (!authenticated || !isAdmin) return
 
     const fetchStats = async () => {
       try {

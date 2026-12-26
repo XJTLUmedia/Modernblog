@@ -23,9 +23,10 @@ export function LikeButton({ postId, initialLikes = 0, initialLiked = false, cla
     const toggleLike = async () => {
         setLoading(true)
         // Optimistic update
+        const previousCount = likes
         const newLiked = !liked
         setLiked(newLiked)
-        setLikes(prev => newLiked ? prev + 1 : prev - 1)
+        setLikes(newLiked ? likes + 1 : Math.max(0, likes - 1))
 
         try {
             const res = await fetch(`/api/posts/${postId}/react`, {
@@ -42,19 +43,19 @@ export function LikeButton({ postId, initialLikes = 0, initialLiked = false, cla
                 }
                 // Revert
                 setLiked(!newLiked)
-                setLikes(prev => !newLiked ? prev + 1 : prev - 1)
+                setLikes(previousCount)
                 return
             }
 
             const data = await res.json()
             setLiked(data.reacted)
-            // Ideally we'd sync count from server but simpler to just stick with optimistic unless error
+            setLikes(data.likeCount)
 
         } catch (error) {
             console.error(error)
             // Revert
-            setLiked(!liked)
-            setLikes(prev => !liked ? prev + 1 : prev - 1)
+            setLiked(liked)
+            setLikes(previousCount)
             toast({ title: "Something went wrong", variant: "destructive" })
         } finally {
             setLoading(false)

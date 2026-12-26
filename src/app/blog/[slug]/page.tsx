@@ -21,32 +21,15 @@ import { PostPractice } from '@/components/PostPractice'
 export default function BlogPostPage() {
   const params = useParams()
   const slug = params?.slug as string
+  return <Article key={slug} slug={slug} />
+}
+
+function Article({ slug }: { slug: string }) {
   const [post, setPost] = useState<any>(null)
 
-  useEffect(() => {
-    const checkBirthday = async () => {
-      try {
-        const res = await fetch('/api/admin/settings')
-        if (res.ok) {
-          const settings = await res.json()
-          if (settings.birthday) {
-            const bday = new Date(settings.birthday)
-            const today = new Date()
-            if (bday.getMonth() === today.getMonth() && bday.getDate() === today.getDate()) {
-              setIsBirthday(true)
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Error checking birthday:', error)
-      }
-    }
-    checkBirthday()
-  }, [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
-  const [isBirthday, setIsBirthday] = useState(false)
   useEffect(() => {
     const checkAuth = async () => {
       try {
@@ -64,11 +47,13 @@ export default function BlogPostPage() {
 
   useEffect(() => {
     if (!slug) return
+    const controller = new AbortController()
 
     const fetchPost = async () => {
       try {
-        const response = await fetch(`/api/posts?slug=${encodeURIComponent(slug)}`)
+        const response = await fetch(`/api/posts?slug=${encodeURIComponent(slug)}`, { signal: controller.signal })
         const data = await response.json()
+        if (controller.signal.aborted) return
 
         if (response.ok && !data.error) {
           setPost(data)
@@ -76,14 +61,15 @@ export default function BlogPostPage() {
           setError(data.error || 'Post not found')
         }
       } catch (error) {
-        console.error('Error fetching post:', error)
+        if (controller.signal.aborted) return
         setError('Failed to load post')
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
 
-    fetchPost()
+    void fetchPost()
+    return () => controller.abort()
   }, [slug])
 
   if (loading) {
@@ -223,7 +209,9 @@ export default function BlogPostPage() {
             <article id="post-article" className="prose prose-xl prose-stone dark:prose-invert max-w-none break-words">
               <ReactMarkdown>{post.content}</ReactMarkdown>
             </article>
-            <PostPractice stored={post.recallQuestions} />
+            {post.practiceEnabled !== false && (
+              <PostPractice key={post.id} stored={post.recallQuestions} articleId={post.id} ephemeral={post.savePractice === false} />
+            )}
           </div>
 
           <Separator className="my-16" />
@@ -231,7 +219,7 @@ export default function BlogPostPage() {
           {/* Interaction & Social */}
           <div className="flex flex-wrap items-center justify-between gap-8 mb-20 bg-muted/5 p-8 rounded-3xl border-2 border-muted/50">
             <div className="flex items-center gap-4">
-              <LikeButton postId={post.id} initialLikes={post.likeCount || 0} initialLiked={false} className="h-14 px-8 rounded-2xl border-2" />
+              <LikeButton postId={post.id} initialLikes={post.likeCount || 0} initialLiked={post.liked === true} className="h-14 px-8 rounded-2xl border-2" />
 
               <Button
                 variant="outline"
@@ -242,7 +230,7 @@ export default function BlogPostPage() {
                 {post.comments?.length || 0} Comments
               </Button>
 
-              <BookmarkButton type="post" id={post.id} className="h-14 w-14 rounded-2xl border-2" />
+              <BookmarkButton initialBookmarked={post.bookmarked === true} type="post" id={post.id} className="h-14 w-14 rounded-2xl border-2" />
             </div>
             <ShareButton
               title={post.title}

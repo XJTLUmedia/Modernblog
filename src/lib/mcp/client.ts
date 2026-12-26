@@ -39,16 +39,12 @@ export class ApiClient {
 
   /** Check if any user is logged in */
   isAuthenticated(): boolean {
-    return !!this.cookies["user_id"] && this.cookies["logged_in"] === "true";
+    return !!this.cookies["modernblog_session"];
   }
 
   /** Check if the current session has admin privileges */
   isAdmin(): boolean {
-    return (
-      this.isAuthenticated() &&
-      (this.cookies["is_admin"] === "true" ||
-        this.cookies["user_role"] === "admin")
-    );
+    return this.isAuthenticated() && this._session?.isAdmin === true;
   }
 
   /** Get the current session info (populated after login/check) */
@@ -65,6 +61,7 @@ export class ApiClient {
   clearSession(): void {
     this._session = null;
     const authCookieNames = [
+      "modernblog_session",
       "user_id",
       "user_role",
       "is_admin",

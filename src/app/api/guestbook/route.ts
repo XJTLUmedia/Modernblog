@@ -1,3 +1,4 @@
+import { verifyAuth, verifyAdmin } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/prisma'
 
@@ -29,7 +30,8 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { name, message, website, authorId } = body
+    const { name, message, website } = body
+    const authorId = (await verifyAuth(request))?.id
 
     if (!name || !message) {
       return NextResponse.json({ error: 'Name and message are required' }, { status: 400 })
@@ -62,6 +64,7 @@ export async function POST(request: NextRequest) {
 // DELETE /api/guestbook - Delete a guestbook entry
 export async function DELETE(request: NextRequest) {
   try {
+    if (!(await verifyAdmin(request)).isAdmin) return NextResponse.json({ error: 'Administrator access required.' }, { status: 403 })
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
 

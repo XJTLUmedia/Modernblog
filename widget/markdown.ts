@@ -1,4 +1,6 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
+import { gfmTableFromMarkdown } from 'mdast-util-gfm-table'
+import { gfmTable } from 'micromark-extension-gfm-table'
 import { toString } from 'mdast-util-to-string'
 import { normalize } from './model'
 import { type Block } from './generate'
@@ -6,11 +8,21 @@ export { checkSources } from './generate'
 
 export function markdownBlocks(markdown: string) {
   if (markdown.length > 500_000) throw new Error('Choose an article under 500,000 characters.')
-  const tree = fromMarkdown(markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''))
+  const tree = fromMarkdown(markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''), {
+    extensions: [gfmTable()],
+    mdastExtensions: [gfmTableFromMarkdown()],
+  })
   const result: Block[] = []
   function visit(node: typeof tree | (typeof tree.children)[number]) {
+    if (node.type === 'table') return
     if (node.type === 'paragraph') {
       const text = normalize(toString(node, { includeHtml: false, includeImageAlt: false }))
+      // Readers can serialize a documentation sidebar as hundreds of nested
+      // Markdown links. Drop navigation before applying the paragraph limit.
+      const linked = node.children
+        .filter(n => n.type === 'link' || n.type === 'linkReference')
+        .reduce((n, link) => n + normalize(toString(link, { includeImageAlt: false })).length, 0)
+      if (linked > text.length / 2 || /^(?:[-*]\s*)?\[[xX ]\]\s+/.test(text)) return
       if (text.length >= 10) {
         const hints = node.children
           .filter((n) => n.type === 'inlineCode' || n.type === 'strong' || n.type === 'emphasis')

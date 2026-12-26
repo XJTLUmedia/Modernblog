@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "ModernBlog · Quiz this article",
-  "version": "1.1.0",
-  "description": "Turn the current article into a short, source-linked quiz on your device. Click the toolbar button to start.",
+  "version": "1.2.0",
+  "description": "Read and quiz side by side. Generate questions from the visible article and jump to the passage behind each answer.",
+  "homepage_url": "https://xjtlumedia.github.io/Modernblog/",
   "minimum_chrome_version": "102",
   "permissions": [
     "activeTab",

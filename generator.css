@@ -93,3 +93,30 @@
   .gen-tabs button { font-size: 12px; }
   .gen-tabs button span { display: none; }
 }
+.live-help { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; margin-top: 10px; font-size: 13px; color: var(--dim); }
+.live-help a { color: var(--accent); text-underline-offset: 3px; }
+#visit-source { font-weight: 650; }
+.reading-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.reading-bar .ref { margin: 0; }
+#quiz-side { border-radius: 25px 0 0 25px; padding: clamp(15px, 2vw, 26px); }
+#web-quiz { text-align: left; }
+#quiz-side small { margin-top: 11px; }
+.reading-divider { display: grid; place-items: center; background: #f8f7fc; cursor: col-resize; touch-action: none; border-inline: 1px solid #e4dfef; flex-shrink: 0; }
+.reading-divider::after { content: ""; width: 4px; height: 46px; border-radius: 5px; background: #b5a9d9; }
+.reading-divider:hover::after, .reading-divider:focus-visible::after { background: var(--accent); }
+.reading-divider:focus-visible { outline-offset: -3px; }
+@media (min-width: 820px) {
+  .reading-split { display: flex; height: clamp(500px, calc(100dvh - 105px), 880px); }
+  .reading-split > .demo, .reading-split > .paper { width: 50%; min-width: 0; }
+  #quiz-side { overflow: auto; scroll-padding-block: 15px; }
+  #reading-side { display: flex; flex-direction: column; padding: clamp(20px, 2.2vw, 34px); }
+  #web-passages { flex: 1; min-height: 0; max-height: none; }
+  #import-title { max-height: 25%; overflow: auto; }
+  .reading-split .gen-actions { margin-top: 16px; }
+}
+@media (max-width: 819px) {
+  .reading-split { display: flex; flex-direction: column; }
+  #quiz-side { border-radius: 25px 25px 0 0; width: 100% !important; }
+  #reading-side { width: 100% !important; padding: 19px; }
+  #web-passages { max-height: 46vh; }
+}

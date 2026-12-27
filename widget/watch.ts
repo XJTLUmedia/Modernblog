@@ -1,6 +1,7 @@
-import { prose } from './passages'
+import { headings, prose } from './passages'
 
-const excluded = 'modern-quiz,modern-quiz-auto,modernblog-toolbar,nav,footer,aside,form,pre,script,style,[data-quiz-ignore]'
+const excluded = 'modern-quiz,modern-quiz-auto,modernblog-toolbar,modernblog-sources,nav,footer,aside,form,pre:not(body > pre:first-child),script,style,[data-quiz-ignore]'
+const content = prose + ',' + headings + ',[role="main"],body'
 
 export function observePage(refresh: () => void) {
   let debounce: number | undefined
@@ -20,13 +21,13 @@ export function observePage(refresh: () => void) {
     for (const entry of records) {
       const el = entry.target instanceof Element ? entry.target : entry.target.parentElement
       if (entry.type === 'attributes' && el && !el.closest('modern-quiz,modern-quiz-auto,modernblog-toolbar')) {
-        if (el.matches(prose + ',article,main') || el.querySelector(prose)) {
+        if (el.matches(content) || el.querySelector(content)) {
           queue()
           break
         }
       }
       if (!el || el.closest(excluded)) continue
-      if (entry.type === 'characterData' && el.closest(prose + ',article,main,[role=main]')) {
+      if (entry.type === 'characterData' && el.closest(content)) {
         queue()
         break
       }
@@ -37,8 +38,7 @@ export function observePage(refresh: () => void) {
             n.nodeType === Node.TEXT_NODE ||
             (n instanceof HTMLElement &&
               !n.matches(excluded) &&
-              (n.matches(prose + ',article,main,section') ||
-                n.querySelector(prose + ',article,main'))),
+              (n.matches(content) || n.querySelector(content) || n.textContent?.trim())),
         )
       ) {
         queue()

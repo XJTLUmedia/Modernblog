@@ -1,5 +1,9 @@
 import { splitReader } from './split-reader'
-import { generateQuiz } from './generate'
+import './source-picker'
+import type { SourcePicker } from './source-picker'
+import { generateSelection } from './generate'
+import { selectedBlocks, type Block, type Scope } from './source'
+import type { Quiz } from './model'
 import { fileReading, ImportError, textReading, type Reading } from './import-article'
 import { draftData, saveDraft } from './save-draft'
 import { articleURL, canShare, webReading } from './web-article'
@@ -21,6 +25,7 @@ const visit = byId<HTMLAnchorElement>('visit-source')
 let endSplit: (() => void) | undefined
 const cancel = byId('cancel-load')
 const submit = byId<HTMLButtonElement>('make-quiz')
+const includeText = byId<HTMLInputElement>('full-source')
 let job: AbortController | undefined
 let mode: 'url' | 'text' = 'url'
 
@@ -60,6 +65,8 @@ function resetResult() {
   endSplit?.()
   endSplit = undefined
   imported.hidden = true
+  byId('web-sources').replaceChildren()
+  includeText.checked = false
   byId('web-quiz').replaceChildren()
   byId('web-passages').replaceChildren()
   byId('save-import').onclick = null
@@ -70,40 +77,19 @@ function resetResult() {
   sample.hidden = false
 }
 
-function show(article: Reading, url?: URL) {
-  const quiz = article.draft ?? generateQuiz(article.blocks)
-  const count = quiz.questions.length
-  const paragraphs = article.blocks.map(block => {
-    const p = document.createElement('p')
-    p.textContent = block.text
-    return p
-  })
-  const widget = document.createElement('modern-quiz')
-  widget.setAttribute('theme', 'light')
-  widget.setAttribute('ephemeral', '')
-  widget.dataset.source = '#web-passages'
-  widget.dataset.quiz = JSON.stringify(quiz)
-  const label = count + (count === 1 ? ' question' : ' questions')
-  const credits = byId('gen-credits')
-  credits.textContent = [article.via, url?.hostname, label].filter(Boolean).join(' · ')
-  byId('import-title').textContent = article.title
-  source.hidden = !url
-  if (url) {
-    source.href = article.answerId ? 'https://stackoverflow.com/a/' + article.answerId : url.href
-    source.textContent = article.answerId ? 'Read this answer on Stack Overflow ↗' : 'Open original article ↗'
-  }
-  byId('web-passages').replaceChildren(...paragraphs)
-  byId('save-import').onclick = () => saveDraft(quiz, article.blocks)
+function draftActions(quiz: Quiz, blocks: Block[]) {
+  byId('save-import').onclick = () => saveDraft(quiz, blocks, includeText.checked)
   if (typeof BroadcastChannel === 'function' && /^https?:$/.test(location.protocol)) {
     editLink.textContent = 'Edit this quiz ↗'
     editLink.onclick = () => {
       // Only a random, short-lived channel name goes into the fragment. The draft never goes into a URL.
       const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')
       const channel = new BroadcastChannel('modernblog-draft-' + nonce)
+      const data = draftData(quiz, blocks, includeText.checked)
       const timer = setTimeout(() => channel.close(), 30000)
       channel.onmessage = event => {
         if (event.origin !== location.origin || event.data !== 'ready') return
-        channel.postMessage(draftData(quiz, article.blocks))
+        channel.postMessage(data)
         channel.close()
         clearTimeout(timer)
       }
@@ -113,13 +99,74 @@ function show(article: Reading, url?: URL) {
   } else {
     editLink.textContent = 'Open editor for a saved draft ↗'
   }
+}
+
+function show(article: Reading, url?: URL) {
+  const sources = document.createElement('modernblog-sources') as SourcePicker
+  sources.blocks = article.blocks
+  sources.snapshot = !!article.draft
+  const credits = byId('gen-credits')
+  byId('import-title').textContent = article.title
+  source.hidden = !url
+  if (url) {
+    source.href = article.answerId ? 'https://stackoverflow.com/a/' + article.answerId : url.href
+    source.textContent = article.answerId ? 'Read this answer on Stack Overflow ↗' : 'Open original article ↗'
+  }
+  const renderQuiz = (scope: Scope, saved?: Quiz) => {
+    const blocks = selectedBlocks(article.blocks, scope)
+    sources.scope = scope
+    includeText.checked = false
+    byId('reading-label').textContent = scope.passages === 'page' ? article.draft ? 'Saved passages' : 'Whole page' :
+      scope.passages ? 'Selected passages' : 'Article'
+    const reading = document.createDocumentFragment()
+    for (const [i, block] of blocks.entries()) {
+      if (block.section && block.section !== blocks[i - 1]?.section && block.section !== article.title) {
+        const h = document.createElement('h3')
+        h.textContent = block.section
+        reading.append(h)
+      }
+      const p = document.createElement('p')
+      p.textContent = block.text
+      reading.append(p)
+    }
+    byId('web-passages').replaceChildren(reading)
+    byId('web-passages').scrollTop = 0
+    byId('quiz-side').scrollTop = 0
+    credits.textContent = [article.via, url?.hostname].filter(Boolean).join(' · ')
+    try {
+      const quiz = saved ?? generateSelection(article.blocks, scope)
+      const count = quiz.questions.length
+      const label = count + (count === 1 ? ' question' : ' questions')
+      sources.quiz = quiz
+      credits.textContent += ' · ' + label
+      const widget = document.createElement('modern-quiz')
+      widget.setAttribute('theme', 'light')
+      widget.setAttribute('ephemeral', '')
+      widget.dataset.source = '#web-passages'
+      widget.dataset.quiz = JSON.stringify(quiz)
+      byId('web-quiz').replaceChildren(widget)
+      byId('draft-actions').hidden = false
+      draftActions(quiz, blocks)
+      status((saved ? 'Opened ' : 'Generated ') + label + ' from ' + article.title + '.')
+      return true
+    } catch (err) {
+      sources.quiz = undefined
+      byId('draft-actions').hidden = true
+      byId('save-import').onclick = editLink.onclick = null
+      const warning = document.createElement('p')
+      warning.setAttribute('role', 'alert')
+      warning.textContent = err instanceof Error ? err.message : 'Choose more passages to generate questions.'
+      byId('web-quiz').replaceChildren(warning)
+      status(warning.textContent, 'error')
+      return false
+    }
+  }
+  sources.applyScope = renderQuiz
+  byId('web-sources').replaceChildren(sources)
+  renderQuiz(article.draft ? { passages: 'page' } : {}, article.draft)
   sample.hidden = true
   imported.hidden = false
   endSplit = splitReader(byId('quiz-side'), byId('reading-side'))
-  byId('quiz-side').scrollTop = 0
-  byId('web-passages').scrollTop = 0
-  byId('web-quiz').replaceChildren(widget)
-  status((article.draft ? 'Opened ' : 'Generated ') + label + ' from ' + article.title + '.')
   credits.tabIndex = -1
   credits.focus({ preventScroll: true })
   imported.scrollIntoView({ block: 'start' })

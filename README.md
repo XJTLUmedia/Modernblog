@@ -1,8 +1,10 @@
 # ModernBlog · Read an article beside a quiz
 
-[**Try the free demo**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Get version 1.2.0](https://github.com/XJTLUmedia/Modernblog/releases/tag/widget-v1.2.0)
+[**Generate a quiz**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
 
 ModernBlog turns an article into a short quiz in your browser. Check an answer and choose **Find in article** to highlight the sentence behind it. You can revisit missed questions with spaced review. No signup or API key is required.
+
+**New in 1.3.0** · The first quiz considers the whole readable article. Open **Choose passages** to search by heading or text, check individual paragraphs, or use **Only** beside a section. Choose **Uncited only** to practice material the current quiz missed.
 
 [![A graded CSS selector question on the left and the matching paragraph highlighted in the article on the right](docs/side-by-side.png)](https://xjtlumedia.github.io/Modernblog/#install)
 
@@ -10,7 +12,7 @@ ModernBlog turns an article into a short quiz in your browser. Check an answer a
 
 - **Read a public article.** [Open the generator](https://xjtlumedia.github.io/Modernblog/#install), choose a suggested article or enter a link and select **Generate quiz**. The optional Jina Reader setting shares the public URL with that service. [Import guide](docs/publishing.md#generate-a-quiz-from-a-link)
 - **Study a page you have open.** [Install the unpacked extension](docs/publishing.md#browser-extension). Open an article, sign in if needed and click ModernBlog. Supported browsers keep the original on the right. The quiz updates as the page reveals more paragraphs. It can only use readable text.
-- **Use it offline.** [Download the static site](https://github.com/XJTLUmedia/Modernblog/releases/download/widget-v1.2.0/modernblog-widget-v1.2.0.zip), extract it and open `index.html` for the bundled lesson or `studio.html` to edit a quiz.
+- **Use it offline.** [Download the current Pages build](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip), extract it and open `index.html` for the bundled lesson or `studio.html` to edit a quiz.
 
 [Site coverage](docs/learning-widget-plan.md#live-site-coverage) records the pages checked across 48 sites. Reddit and Medium showed verification screens in the clean browser. Paid subscriber accounts remain unverified.
 
@@ -26,26 +28,22 @@ Put this line in your article layout once. You do not need to write questions or
 
 | You want to… | Use |
 | --- | --- |
-| Add a quiz to every post | The script above. It looks for the main article and appends up to three questions. |
+| Add a quiz to every post | The script finds the main article, adjusts the quiz length to the reading and lets readers change it. |
 | Generate a quiz from a link or file | [Open the generator](https://xjtlumedia.github.io/Modernblog/#install). Choose **Edit this quiz** to review the result. |
 | Quiz a page in the current tab | [Install the unpacked Chrome extension](docs/publishing.md#browser-extension), open an article and click the toolbar button. |
 | Check questions before publishing | Save a draft from the extension or a script with `data-review`. Open the file in the [editor](https://xjtlumedia.github.io/Modernblog/studio.html), revise it and export the approved embed. |
-| Host everything yourself | [Download the automatic script](https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js) or get the full static site from [Releases](https://github.com/XJTLUmedia/Modernblog/releases/latest). |
-| Use a browser bundler | Install the release package below and import `modernblog-quiz/auto` from your browser entry point. |
-
-```sh
-npm install https://github.com/XJTLUmedia/Modernblog/releases/download/widget-v1.2.0/modernblog-quiz-1.2.0.tgz
-```
+| Host everything yourself | [Download the automatic script](https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js) or [the full static site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip). |
+| Use a browser bundler | [Build the package](#build-from-source) with `npm run widget:pack`, install the generated tarball in your app and import `modernblog-quiz/auto` from your browser entry point. |
 
 ## How it works
 
-The generator uses visible paragraphs, emphasized terms, inline code and [YAKE keyword ranking](https://doi.org/10.1016/j.ins.2019.09.013). When a page lacks a clear article container it tries [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. It can ask about a definition, a named item or a missing phrase. Correct answers and alternatives come from the page. A question must match one source paragraph.
+The generator uses visible paragraphs, emphasized terms, inline code, [Compromise](https://github.com/spencermountain/compromise) for English noun phrases and [YAKE keyword ranking](https://doi.org/10.1016/j.ins.2019.09.013). On unmarked publisher pages it can use [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. Questions spread across headings or consecutive parts of the reading. Correct answers, alternatives and explanations use the chosen passages. A question must match one source paragraph.
 
-The automatic bundle is about **49 KiB gzipped**, including the reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. It sends no article text to a model. Readers can check the original passage, revisit missed questions or clear their progress. Schedules are local to the current site and browser.
+The automatic bundle is about **183 KiB gzipped**, including the language parser, reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. Text processing stays on the device. Readers can check the original passage, revisit missed questions or clear their progress. Schedules are local to the current site and browser.
 
 Automatic questions work best on prose with distinct technical terms. Short pages, ambiguous feeds and code-only material can yield no quiz. Wording and alternatives can be weak. Check important material in the editor. Answer keys ship with the page, so use this for practice.
 
-For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 23 KiB gzipped. The editor supports manual questions, local drafts and optional AI-assisted drafts.
+For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 25 KiB gzipped. The editor supports manual questions, local drafts and optional AI-assisted drafts.
 
 [Publishing guide](docs/publishing.md) · [Research and implementation plan](docs/learning-widget-plan.md) · [Live editor with generated questions](https://xjtlumedia.github.io/Modernblog/studio.html?tutorial=auto)
 

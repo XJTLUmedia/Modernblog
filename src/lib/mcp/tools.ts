@@ -595,10 +595,13 @@ export const aiMnemonicGenerate: ToolDef = {
 
 export const aiRecallQuestions: ToolDef = {
   name: "ai_recall_questions",
-  description: "Generate 3 active recall questions for deep learning of a topic",
+  description: "Generate a source-linked quiz from the whole reading or selected Markdown passages",
   inputSchema: z.object({
     title: z.string().describe("Title of the content"),
     content: z.string().describe("Content to generate questions for"),
+    count: z.number().int().min(1).max(25).optional().describe("Question count, automatic when omitted"),
+    sections: z.array(z.string().min(1)).min(1).optional().describe("Exact Markdown headings to include, ignoring case"),
+    passageNumbers: z.array(z.number().int().positive()).min(1).optional().describe("One-based passage numbers to include, combined with any selected sections"),
   }),
   method: "POST",
   path: "/api/ai/recall-questions",

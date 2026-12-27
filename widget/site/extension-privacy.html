@@ -16,7 +16,7 @@
   <main class="guide">
     <article>
       <header>
-        <div class="eyebrow">Chrome extension · 26 December 2026</div>
+        <div class="eyebrow">Chrome extension · 27 December 2026</div>
         <h1>Extension privacy policy</h1>
         <p>ModernBlog · Quiz this article creates practice questions in your browser when you click its toolbar button. The extension sends no article text, answers or progress to us or to an external service.</p>
       </header>
@@ -24,11 +24,11 @@
       <p>ModernBlog uses Chrome’s <code>activeTab</code> and <code>scripting</code> permissions on the web page you select. It reads rendered passages, headings and formatting to generate questions. It can use text you can read after signing in. It does not request access to your cookies, passwords or browsing history.</p>
       <p>While a quiz is open, ModernBlog watches that document for changes and checks the source passage again when you answer. It may reconnect to the same article after a reload. If the site sends you through a sign-in page, you may need to click the extension again. The extension does not automatically start reading other tabs.</p>
       <h2>Where the quiz runs</h2>
-      <p>When the browser supports split view, ModernBlog opens a local extension tab beside the original. It uses the article tab’s browser ID to keep the pair together. The tabs exchange the heading, generated questions, matching passages and commands to check or highlight an answer. These messages stay inside the browser. Review progress belongs to the extension.</p>
+      <p>When the browser supports split view, ModernBlog opens a local extension tab beside the original. It uses the article tab’s browser ID to keep the pair together. The article tab sends the available readable passages, headings and formatting hints to the paired extension tab so you can choose which text to quiz. The extension tab generates questions locally and asks the article tab to check or highlight a passage. These messages stay inside the browser.</p>
       <p>On other pages and browsers, the quiz appears in a panel on the page. The page and its scripts can see that panel, your interactions with it and the progress saved in the site’s local storage. Use this mode on sites you trust. If a page includes its own ModernBlog quiz, clicking the extension takes you to the publisher’s quiz.</p>
       <h2>What stays on your device</h2>
-      <p>When you check an answer, ModernBlog remembers whether it was correct and when to review it. It stores short labels derived from the heading, first passage and questions, plus review times, counts and scheduling data. Version 1.2.0 excludes the full article, question text and page URL from these records. When browser storage is unavailable, progress lasts for the session.</p>
-      <p>Choosing <strong>Save draft with source passages</strong> creates a JSON file containing the quiz, correct answers and supporting paragraphs. Keep private material on your device and respect the publisher’s sharing rules.</p>
+      <p>When you check an answer, ModernBlog remembers whether it was correct and when to review it. It stores short labels derived from the heading, selection and questions, plus review times, counts and scheduling data. These records exclude the article text, question text and page URL. When browser storage is unavailable, progress lasts for the session.</p>
+      <p>Choosing <strong>Save draft with source passages</strong> saves the quiz, answers, cited passages and coverage counts to a JSON file. If you check <strong>Include all selected text in the draft</strong>, it also contains the remaining selected passages and their section headings. Keep private material on your device and respect the publisher’s sharing rules.</p>
       <h2>How to remove your data</h2>
       <p>Choose <strong>Close quiz</strong> to close the local quiz and stop watching the page. To delete the schedule for this quiz, choose <strong>Reset progress</strong> on the results or welcome screen and then <strong>Yes, clear</strong>. The extension tab and the on-page panel have separate schedules.</p>
       <p>Removing the extension clears its own local storage. On-page records remain until you reset them or clear the original site’s data, which can also affect other settings on that site. Delete downloaded files separately.</p>

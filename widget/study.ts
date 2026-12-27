@@ -1,6 +1,10 @@
 import './reader'
+import './source-picker'
 import type { ModernQuiz } from './reader'
-import { parseQuiz } from './model'
+import type { SourcePicker } from './source-picker'
+import { generateSelection } from './generate'
+import { label } from './identity'
+import { selectedBlocks, type Block, type Scope } from './source'
 import { saveDraft } from './save-draft'
 
 const byId = (id: string) => document.getElementById(id)!
@@ -9,16 +13,24 @@ const state = byId('state')
 const heading = byId('heading')
 const practice = byId('practice')
 const actions = byId('actions')
+const sources = byId('sources') as SourcePicker
+const includeText = byId('full-source') as HTMLInputElement
 const pending = new Map<number, (value: boolean) => void>()
 let port: chrome.runtime.Port | undefined
 let page = ''
 let connecting = false
 let request = 0
+let revision = 0
 let hasArticle = false
 let studyTab: number | undefined
+let scope: Scope = {}
 
 function clear(message: string) {
   practice.replaceChildren()
+  sources.blocks = []
+  sources.applyScope = undefined
+  sources.quiz = undefined
+  includeText.checked = false
   actions.hidden = true
   byId('save').onclick = null
   byId('count').textContent = 'Article reader'
@@ -40,32 +52,76 @@ function refresh() {
   else port.postMessage({ kind: 'refresh' })
 }
 
-function display(data: { heading: string; count: number; draft: string; revision: number }) {
-  const raw = JSON.parse(data.draft)
-  const quiz = parseQuiz(JSON.stringify(raw.draft))
-  const blocks = (raw.passages as string[]).map(text => ({ text }))
-  const reader = document.createElement('modernblog-practice') as ModernQuiz
-  reader.dataset.quiz = JSON.stringify(quiz)
-  reader.setAttribute('theme', 'light')
-  reader.refreshSource = refresh
-  reader.onReturn = () => port?.postMessage({ kind: 'clear' })
-  reader.verifySource = (quote, reveal) => new Promise(resolve => {
-    if (!port || !reader.isConnected) return resolve(false)
+function verify(quote: string, reveal: boolean, version: number): Promise<boolean> {
+  return new Promise(resolve => {
+    if (!port) return resolve(false)
     const nonce = ++request
     const timer = setTimeout(() => { pending.delete(nonce); resolve(false) }, 5000)
     pending.set(nonce, ok => { clearTimeout(timer); resolve(ok) })
-    port.postMessage({ kind: 'verify', quote, reveal, request: nonce, revision: data.revision })
+    port.postMessage({ kind: 'verify', quote, reveal, request: nonce, revision: version })
   })
+}
+
+function display(data: { heading: string; blocks: Block[]; revision: number }, manual = false) {
+  revision = data.revision
+  const { blocks } = data
+  const selected = selectedBlocks(blocks, scope)
+  const id = 'article-' + label(data.heading + '|' + (selected[0]?.text || ''))
   heading.textContent = data.heading || 'Article quiz'
-  byId('count').textContent = 'Live · ' + data.count + ' visible passages'
-  state.textContent = hasArticle ? 'Article updated. Questions refreshed.' : ''
-  hasArticle = true
-  practice.replaceChildren(reader)
+  byId('count').textContent = 'Live · ' + blocks.length + ' visible passages'
+  sources.blocks = blocks
+  sources.scope = scope
+  sources.applyScope = next => {
+    scope = next
+    includeText.checked = false
+    port?.postMessage({ kind: 'clear' })
+    return display(data, true)
+  }
+  let quiz
+  try {
+    quiz = generateSelection(blocks, scope, id, 'From this article')
+  } catch (err) {
+    sources.quiz = undefined
+    practice.replaceChildren()
+    actions.hidden = true
+    byId('save').onclick = null
+    state.textContent = err instanceof Error ? err.message : 'Choose more passages to generate a quiz.'
+    return false
+  }
+  sources.quiz = quiz
+  const current = practice.querySelector<ModernQuiz>('modernblog-practice')
+  const serialized = JSON.stringify(quiz)
+  const reader = current?.dataset.quiz === serialized
+    ? current : document.createElement('modernblog-practice') as ModernQuiz
+  if (current !== reader) reader.dataset.quiz = serialized
+  reader.setAttribute('theme', 'light')
+  reader.refreshSource = refresh
+  reader.onReturn = () => port?.postMessage({ kind: 'clear' })
+  reader.verifySource = async (quote, reveal) => {
+    if (!reader.isConnected) return false
+    const before = revision
+    const ok = await verify(quote, reveal, before)
+    // An unrelated edit can advance the revision during a check. Only the
+    // identical quiz retains its reader. Verify once more against the new DOM.
+    if (!ok && reader.isConnected && before !== revision)
+      return verify(quote, reveal, revision)
+    return ok && reader.isConnected
+  }
+  if (current !== reader) {
+    includeText.checked = false
+    state.textContent = hasArticle && !manual ? 'Article updated. Questions refreshed.' : ''
+    hasArticle = true
+    practice.replaceChildren(reader)
+    if (!manual) window.scrollTo(0, 0)
+  }
   actions.hidden = false
   byId('save').onclick = async () => {
-    if (await reader.verifySource!(quiz.questions[0].quote, false) && reader.isConnected) saveDraft(quiz, blocks)
+    if (await verify(quiz.questions[0].quote, false, data.revision) && reader.isConnected && data.revision === revision)
+      saveDraft(quiz, selected, includeText.checked)
+    else if (port && sources.quiz)
+      state.textContent = 'The page changed. Check the selection and save again.'
   }
-  window.scrollTo(0, 0)
+  return true
 }
 
 async function paired() {
@@ -97,9 +153,9 @@ async function attach() {
     })
     connection.onMessage.addListener(data => {
       if (port !== connection) return
-      if (data.kind === 'draft') display(data)
+      if (data.kind === 'reading') display(data)
       if (data.kind === 'waiting') clear(data.message)
-      if (data.kind === 'unchanged') state.textContent = 'The quiz matches the current article.'
+      if (data.kind === 'unchanged' && sources.quiz) state.textContent = 'The quiz matches the current article.'
       if (data.kind === 'match') {
         pending.get(data.request)?.(data.ok)
         pending.delete(data.request)

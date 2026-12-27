@@ -1,8 +1,11 @@
 import { Readability } from '@mozilla/readability'
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
-import { checkSources, type Block } from './generate'
-import { markdownBlocks } from './markdown'
+import { checkSources } from './generate'
+import { markdownBlocks, plainBlocks } from './markdown'
 import { normalize, parseQuiz, type Quiz } from './model'
+import { readPassages } from './passages'
+import { sourceBlocks, type Block } from './source'
+import { draftBlocks, draftLimit } from './save-draft'
 
 export type Reading = { title: string; blocks: Block[]; via: string; draft?: Quiz; answerId?: number }
 export const byteLimit = 2 * 1024 * 1024
@@ -21,19 +24,16 @@ export function checkAccess(title: string, intro = '') {
 }
 
 function reading(title: string, blocks: Block[], via: string): Reading {
-  const seen = new Set<string>()
   const result: Block[] = []
   let chars = 0
   for (const block of blocks) {
     const text = normalize(block.text)
-    if (text.length < 10 || text.length > 6000 || seen.has(text)) continue
-    if (chars + text.length > 180_000 || result.length >= 500) break
-    seen.add(text)
+    if (text.length < 10) continue
     chars += text.length
-    result.push({ text, hints: block.hints?.slice(0, 32) })
+    result.push(...sourceBlocks({ ...block, text }))
   }
   checkAccess(title, result.slice(0, 3).map(b => b.text).join(' '))
-  if (chars < 80)
+  if (chars < 30)
     throw new ImportError('This page did not provide enough readable text to generate questions.', true)
   return { title: normalize(title).slice(0, 180) || 'Imported article', blocks: result, via }
 }
@@ -45,7 +45,7 @@ const skip = new Set([
   'modern-quiz', 'modern-quiz-auto', 'modernblog-toolbar',
 ])
 const structural = new Set([
-  'main', 'article', 'section', 'div', 'p', 'ul', 'ol', 'li', 'dl', 'dd', 'dt', 'blockquote', 'a',
+  'main', 'article', 'section', 'div', 'p', 'ul', 'ol', 'li', 'dl', 'dd', 'dt', 'blockquote', 'a', 'figcaption', 'header',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'em', 'strong', 'b', 'i', 'code', 'dfn', 'span', 'br',
 ])
 
@@ -75,13 +75,16 @@ function extract(source: string) {
       for (const { name, value } of node.attrs) {
         if (name === 'hidden' || name === 'inert' || name === 'data-quiz-ignore' ||
           (name === 'aria-hidden' && value === 'true') ||
-          (name === 'role' && /^(navigation|banner|menu|dialog|complementary|contentinfo|button)$/.test(value)) ||
-          (name === 'style' && /display\s*:\s*none|visibility\s*:\s*hidden/i.test(value)) ||
+          (name === 'rel' && value.split(/\s+/).includes('sponsored')) ||
+          (name === 'contenteditable' && value !== 'false') ||
+          (name === 'role' && /^(navigation|banner|menu|dialog|complementary|contentinfo|button|textbox|alert|status)$/.test(value)) ||
+          (name === 'style' && /display\s*:\s*none|visibility\s*:\s*hidden|content-visibility\s*:\s*hidden|opacity\s*:\s*0(?:[;!\s]|$)|filter\s*:\s*blur/i.test(value)) ||
           ((name === 'id' || name === 'class') &&
-            /(?:^|\s)(?:sidebar|related-posts|latest-carousel|usa-banner|modal|advertisement|newsletter|comments?|cookie-banner|pagination|breadcrumbs?|toc|mw-editsection|reflist|references|footnotes|hatnote|navbox|infobox|noprint|visually-hidden|sr-only)(?:$|\s)/i.test(value))) return
+            /(?:^|\s)(?:paywall|paywall-cta|sidebar|related-posts|latest-carousel|usa-banner|modal|advertisement|partner-courses|promo|promotion|sponsored|sponsor|newsletter|comments?|cookie-banner|pagination|breadcrumbs?|toc|mw-editsection|reflist|references|footnotes|hatnote|navbox|infobox|noprint|visually-hidden|sr-only)(?:$|\s)/i.test(value))) return
       }
       if (structural.has(tag)) {
-        const element = doc.createElement(tag)
+        const role = node.attrs.find(a => a.name === 'role')?.value
+        const element = doc.createElement(role === 'heading' ? 'h2' : role === 'paragraph' ? 'p' : tag)
         if (node.attrs.some(({name, value}) => name === 'class' && value.split(/\s+/).includes('prp-pages-output'))) {
           element.dataset.transcription = ''
         }
@@ -97,23 +100,27 @@ function extract(source: string) {
 
 export function htmlReading(source: string, fallback: string, via: string, title?: string): Reading {
   const doc = extract(source)
-  const scope = doc.querySelector('main article, article, main') || doc.body
+  const all = readPassages(doc.body, false)
+  const sizes = new Map<HTMLElement, number>()
+  for (const { node, text } of all) {
+    const article = node.closest('article')
+    if (article) sizes.set(article, (sizes.get(article) || 0) + text.length)
+  }
+  const [first, second] = [...sizes].sort((a, b) => b[1] - a[1])
+  const story = first && first[1] >= 100 && (!second || second[1] < first[1] * 0.55) ? first[0] : null
+  const scope = doc.querySelector('[data-transcription]') || story || doc.querySelector('main') || doc.body
   const heading = scope.querySelector('h1')?.textContent || doc.querySelector('h1')?.textContent
   checkAccess(doc.title, scope.textContent || '')
-  const parsed = new Readability<Element>(doc.cloneNode(true) as Document, {
+  // Readability may discard short sections. Use it for metadata and recovery,
+  // never as a filter over text already present in the sanitized document.
+  const parsed = (!all.length || (!title && !heading && !doc.title)) && new Readability<Element>(doc.cloneNode(true) as Document, {
     serializer: node => node as Element, disableJSONLD: true, charThreshold: 140,
-  }).parse()
-  const root = doc.querySelector('[data-transcription]') || parsed?.content || scope
-  const blocks: Block[] = []
-  for (const el of root.querySelectorAll('p,li,blockquote,dd,div')) {
-    if (el.querySelector('p,li,blockquote,dd,div,section,article,h1,h2,h3,h4,h5,h6')) continue
-    const text = normalize(el.textContent || '')
-    if (text.length < 10) continue
-    const linked = Array.from(el.querySelectorAll('a')).reduce((n, a) => n + (a.textContent?.length || 0), 0)
-    if (linked > text.length / 2) continue
-    const hints = Array.from(el.querySelectorAll('code,strong,b,em,dfn'), el => normalize(el.textContent || ''))
-    blocks.push({ text, hints })
-  }
+  }).parse() || undefined
+  if (!all.length && parsed?.content instanceof HTMLElement) all.push(...readPassages(parsed.content, false))
+  const scoped = all.some(p => scope.contains(p.node) && p.text.length >= 30)
+  const blocks = all.map(({ node, text, section, hints }) => ({
+    text, section, hints, outside: scoped && !scope.contains(node),
+  }))
   return reading(title || heading || parsed?.title || doc.title || fallback, blocks, via)
 }
 
@@ -122,24 +129,23 @@ export function textReading(raw: string, fallback: string, via: string, plain = 
   if (!text) throw new ImportError('Paste the text of an article with several paragraphs.')
   if (text.length > 500_000) throw new ImportError('Choose a text article under 500,000 characters.')
   const heading = plain ? '' : text.match(/^#[ \t]+([^\r\n]+)/)?.[1]
-  const blocks = plain ? text.split(/\r?\n/).map(text => ({ text })) : markdownBlocks(text)
+  const blocks = plain ? plainBlocks(text) : markdownBlocks(text)
   return reading(heading || fallback, blocks, via)
 }
 
 export async function fileReading(file: File): Promise<Reading> {
-  if (file.size > byteLimit) throw new ImportError('Choose a file no larger than 2 MiB.')
+  if (file.size > (/\.json$/i.test(file.name) ? draftLimit : byteLimit))
+    throw new ImportError('Choose an article up to 2 MiB or a saved draft up to 8 MiB.')
   const title = file.name.replace(/\.[a-z]+$/i, '')
   const raw = await file.text()
   if (/\.html?$/i.test(file.name)) return htmlReading(raw, title, 'Local HTML')
   if (/\.(txt|md|markdown)$/i.test(file.name)) return textReading(raw, title, 'Local file', /\.txt$/i.test(file.name))
   if (!/\.json$/i.test(file.name)) throw new ImportError('Choose an HTML, Markdown, text or ModernBlog draft file.')
   try {
-    const { draft, passages } = JSON.parse(raw)
-    if (!Array.isArray(passages) || !passages.length || passages.length > 25 ||
-      passages.some(p => typeof p !== 'string' || p.length > 6000)) throw new Error()
-    const paragraphs = passages.map(normalize)
-    const quiz = checkSources(parseQuiz(JSON.stringify(draft)), paragraphs)
-    return { title: quiz.title, via: 'Saved draft', draft: quiz, blocks: paragraphs.map(text => ({ text })) }
+    const data = JSON.parse(raw)
+    const blocks = draftBlocks(data)
+    const quiz = checkSources(parseQuiz(JSON.stringify(data.draft)), blocks.map(b => b.text))
+    return { title: quiz.title, via: 'Saved draft', draft: quiz, blocks }
   } catch {
     throw new ImportError('Choose a ModernBlog draft that includes its matching source passages.')
   }

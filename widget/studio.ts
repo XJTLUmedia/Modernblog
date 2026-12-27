@@ -1,8 +1,11 @@
 import { html, render, nothing } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { live } from 'lit/directives/live.js'
-import { checkSources, draftPrompt, markdownBlocks } from './markdown'
+import './source-picker'
+import { checkSources, draftPrompt, markdownBlocks, plainBlocks } from './markdown'
 import { generateQuiz, type Block } from './generate'
+import { selectedBlocks, type Scope } from './source'
+import { draftBlocks, draftLimit } from './save-draft'
 import { embed, parseQuiz, type Question, type Quiz } from './model'
 
 const root = document.querySelector<HTMLElement>('#editor')!
@@ -21,6 +24,7 @@ let quiz: Quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), qu
 let article = ''
 let paragraphs: string[] = []
 let blocks: Block[] = []
+let scope: Scope = {}
 let sourceMode: 'article' | 'snapshot' = 'article'
 const hasDraft = () =>
   quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean))
@@ -53,6 +57,7 @@ function select(index: number) {
 }
 
 function updateArticle(text: string, automatic = false, parsed?: Block[]) {
+  scope = {}
   sourceMode = 'article'
   blocks = []
   article = text
@@ -62,13 +67,13 @@ function updateArticle(text: string, automatic = false, parsed?: Block[]) {
   try {
     blocks = parsed ?? markdownBlocks(article)
     paragraphs = blocks.map((b) => b.text)
-    if (paragraphs.length) prompt = draftPrompt(paragraphs)
+    if (paragraphs.length) prompt = draftPrompt(selectedBlocks(blocks, scope))
   } catch (e) {
     articleError = (e as Error).message
   }
   if (automatic && !hasDraft() && paragraphs.length) {
     try {
-      quiz = generateQuiz(blocks, { id: quiz.id })
+      quiz = generateQuiz(selectedBlocks(blocks, scope), { id: quiz.id, verifyAgainst: blocks })
       selected = 0
     } catch {
       /* Leave manual editing available. */
@@ -77,15 +82,20 @@ function updateArticle(text: string, automatic = false, parsed?: Block[]) {
   changed()
 }
 
-function generateLocal() {
-  if (hasDraft() && !confirm('Replace the questions in this editor with a new draft?')) return
+function generateLocal(next: Scope = scope) {
+  if (hasDraft() && !confirm('Replace the questions in this editor with a new draft?')) return false
   try {
-    quiz = generateQuiz(blocks, { id: quiz.id, title: quiz.title })
+    const source = selectedBlocks(blocks, next)
+    quiz = generateQuiz(source, { id: quiz.id, title: quiz.title, count: next.count, verifyAgainst: blocks })
+    scope = next
+    prompt = draftPrompt(source, scope.count)
     selected = 0
     changed()
     notify('Draft ready. Check each answer and its supporting passage.')
+    return true
   } catch (error) {
     notify((error as Error).message)
+    return false
   }
 }
 
@@ -95,7 +105,7 @@ async function openFile(ev: Event) {
   if (!file) return
   field.value = ''
   try {
-    if (file.size > 1100000) throw new Error('Choose a file smaller than 1.1 MB.')
+    if (file.size > draftLimit) throw new Error('Choose a file up to 8 MiB.')
     const content = await file.text()
     if (file.name.toLowerCase().endsWith('.json')) {
       pasted = content
@@ -103,7 +113,7 @@ async function openFile(ev: Event) {
     } else {
       if (!/\.(?:markdown|md|txt)$/i.test(file.name) || content.includes('\0'))
         throw new Error('Choose a Markdown, text or quiz JSON file.')
-      const parsed = markdownBlocks(content)
+      const parsed = /\.txt$/i.test(file.name) ? plainBlocks(content) : markdownBlocks(content)
       if (!parsed.length) throw new Error('No article paragraphs found. Your draft is unchanged.')
       if ((hasDraft() || article.trim()) && !confirm('Replace the current article and its questions?')) return
       quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
@@ -135,19 +145,16 @@ function loadDraft() {
     )
       return
     if (raw?.passages !== undefined) {
-      if (
-        !Array.isArray(raw.passages) ||
-        raw.passages.length > 25 ||
-        !raw.passages.every((s: unknown) => typeof s === 'string' && s.length <= 6000)
-      )
-        throw new Error('Invalid source passages.')
-      checkSources(next, raw.passages)
-      paragraphs = raw.passages
-      blocks = paragraphs.map((text) => ({ text }))
+      const imported = draftBlocks(raw)
+      const lines = imported.map(b => b.text)
+      checkSources(next, lines)
+      scope = { passages: 'page' }
+      blocks = imported
+      paragraphs = lines
       article = paragraphs.join('\n\n')
       sourceMode = 'snapshot'
       articleError = ''
-      prompt = draftPrompt(paragraphs)
+      prompt = draftPrompt(blocks)
     }
     quiz = next
     selected = 0
@@ -220,8 +227,11 @@ function draw() {
             <small
               >${articleError || paragraphs.length + ' source paragraphs · Markdown formatting is removed.'}</small
             >
+            ${blocks.length ? html`<modernblog-sources
+              .blocks=${blocks} .scope=${scope} .quiz=${checked} .applyScope=${generateLocal} .snapshot=${sourceMode === 'snapshot'}
+            ></modernblog-sources>` : nothing}
             <div class="row">
-              <button class="action" ?disabled=${!paragraphs.length} @click=${generateLocal}>
+              <button class="action" ?disabled=${!paragraphs.length} @click=${() => generateLocal()}>
                 ${hasDraft() ? 'Regenerate locally' : 'Generate questions'}
               </button>
             </div>
@@ -505,7 +515,7 @@ async function openStudio() {
       notify('The original tab did not respond. Save the draft there and open its JSON file here.')
     }, 10000)
     channel.onmessage = event => {
-      if (event.origin !== location.origin || typeof event.data !== 'string' || event.data.length > 1100000) return
+      if (event.origin !== location.origin || typeof event.data !== 'string' || event.data.length > draftLimit) return
       channel.close()
       clearTimeout(timer)
       pasted = event.data

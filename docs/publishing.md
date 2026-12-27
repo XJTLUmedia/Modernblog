@@ -4,6 +4,17 @@
 
 Extract the widget ZIP before opening `index.html`. The tutorial, both quiz modes and the editor work directly from the extracted files. For a self-hosted installation, download the script beside the embed and copy both to the target site. Locally built pages default to their bundled scripts. Links to GitHub Pages and the tagged release point to the published version, which can differ from your checkout.
 
+## Choose what to quiz
+
+Version 1.3 opens a quiz using the whole readable article. The summary shows the number of selected passages and how many the questions cite. A short quiz can cover several parts of a long reading without quoting every paragraph.
+
+1. Open **Choose passages** above the questions. In the editor the same control appears beneath the source text.
+2. Choose **Only** beside a heading, combine sections with their checkboxes, or expand a heading and check individual paragraphs. **Clear** starts an empty selection. On longer readings the search field filters headings and text. While searching, **Only** selects the matches in that group. A question number beside a passage marks an existing citation.
+3. **Select all** restores the full reading. Where the page has additional prose, **Article only** returns to the detected article and **All page text** includes those extra passages. **Uncited only** selects the passages the current quiz did not cite. It can be used repeatedly to work through the reading.
+4. Leave **Questions** on **Auto** or request 1–25. Choose **Generate quiz**. The questions, choices and explanations use only the selected passages. If there is too little material, choose more passages. In the editor, confirm before replacing existing questions.
+
+The generator and extension keep the controls on your device. The extension follows changes in visible text and tracks custom selections by their wording. If selected passages disappear, reselect them or wait for them to return. A saved draft can only offer the passages it contains. Reopen the original article to select additional text.
+
 ## Generate a quiz from a link
 
 Open the [automatic quiz generator](https://xjtlumedia.github.io/Modernblog/#install), enter the public HTTPS address of an article, and choose **Generate quiz**. Read the extracted text beside the questions. Drag the divider or focus it and use the arrow keys. Enter resets the width. Narrow windows stack the two panes. After checking an answer, choose **Find in article** to see the matching passage. **Open original article** takes you to the publisher.
@@ -27,7 +38,7 @@ URL imports contact the source or its public content provider without sending si
 
 **Already reading a page?** Click the [extension](#browser-extension) on the open article. It works with the visible text, including on many sites that block cross-site imports. Use **Save draft with source passages** there and **Open file** in the generator. You can also open your own HTML, text or Markdown file, or paste the article. Files and pasted text are processed locally. The page accepts files up to 2 MiB and Markdown or plain text up to 500,000 characters.
 
-**Keep the result.** Imported quizzes use temporary practice sessions. **Edit this quiz** transfers just the questions and cited paragraphs to another tab on the same site. **Save draft** saves them to JSON. For offline use, open the saved file in the generator or editor. Protect saved files and respect the source’s permissions before publishing excerpts.
+**Keep the result.** Imported quizzes use temporary practice sessions. **Edit this quiz** transfers the draft to another tab on the same site. **Save draft** saves it to JSON. Both include questions and cited passages by default. Check **Include all selected text** first to retain the other chosen paragraphs and headings for later practice. The draft's `coverage` field records the selection size and one-based cited positions within it. The generator and editor accept draft files up to 8 MiB, including older drafts without coverage information. Protect saved files and respect the source’s permissions before sharing.
 
 The importer belongs to the generator page. The one-script embed and the extension do not send the article to a reader service.
 
@@ -43,21 +54,21 @@ The [publishing article](https://xjtlumedia.github.io/Modernblog/automatic-quizz
 
 | Setting | Behavior |
 | --- | --- |
-| No options | Use the main visible article. Add up to three questions. Leave the page alone if it already has a quiz or there is insufficient material. |
+| No options | Consider the whole visible article. Adjust the number of questions to the text length and sections, up to 12. Leave the page alone if it already has a quiz or there is insufficient material. |
 | `data-source` | CSS selector for a single article body. Use the first match. An invalid or missing selector never falls back to the whole page. |
-| `data-count` | Request 1–5 questions. Fewer appear if the text cannot support them. |
+| `data-count` | Set an initial request of 1–25 questions. Fewer appear if the text cannot support them. |
 | `data-quiz-ignore` | Put on a container in the article to exclude it and its descendants. |
 | `data-id` | Override the quiz ID. Keep it unique within a site, especially if several articles share one path. The default derives a short label from the site, path and first heading. |
-| `data-review` | Add a button to save a JSON draft including the paragraphs used as evidence. Anyone who can access the page can use it. |
+| `data-review` | Add a JSON draft download. Cited paragraphs are included by default. Readers can opt to include all selected passages. Anyone who can access the page can use it. |
 | `ephemeral` | Practice without saving progress in the browser. |
 | `theme` | Use `light` or `dark`. The reader follows the device by default. |
 | `data-manual` | Register the elements without inserting a quiz. Use an explicit placement or a reviewed quiz. |
 
 For a specific placement, include the automatic script and place a `<modern-quiz-auto></modern-quiz-auto>` element where the questions belong. Set its options on the element itself. Set `data-source` to the selector of the article. Set `data-quiet` on a placement to hide an empty state. A placeholder normally shows an explanation and a retry control if generation fails. Keep the article and the widget in the same document. For a single-page app, DOM changes trigger a debounced refresh. Call the element’s `refresh()` method for changes that only affect visibility.
 
-**What it reads.** The detector prefers an article or a main reading region. It filters hidden content and common navigation, comments, forms, footers, sidebars and code blocks. It can use Readability on a detached, text-only copy. Dynamic layouts and unusual markup can defeat these heuristics. It samples long articles and caps work. It does not read other tabs, follow links, extract text from images or reach into iframes. Automatic generation is tuned for English prose.
+**What it reads.** The detector prefers an article or a main reading region. It filters hidden content and common navigation, comments, forms, footers, sidebars and code blocks. It can use Readability on a detached, text-only copy. Plain pages can supply prose even without an article tag. An explicit publisher selector or a supported discussion post limits the source to that region. Dynamic layouts and unusual markup can defeat these heuristics. ModernBlog reads the current document. It does not crawl linked pages, extract text from images, access other tabs or reach into iframes. Automatic generation is tuned for English prose.
 
-**How it asks.** The browser identifies key terms and looks for definitions, named items and short passages that can lose a term without losing their meaning. Alternatives come from other terms on that page. Questions need a unique supporting sentence. No model or remote quiz-generation endpoint is involved. Wording and alternatives can be weak. For high-accuracy teaching material, review each question before publishing.
+**How it asks.** The browser ranks terms in consecutive batches of eligible sentences across the selection. It reserves places for different sections when possible, otherwise distributing questions over the length of the reading. A sentence needs a unique source in the original reading. Boilerplate, fragments, overly long sentences and repeated quotes can be ineligible. A local English parser helps find noun phrases. No remote quiz-generation endpoint is involved. Wording and alternatives can be weak. Review important material before publishing.
 
 **Reviewed release.** Save a draft from a private preview with `data-review` or from the extension. Open the JSON file in the [editor](https://xjtlumedia.github.io/Modernblog/studio.html). The saved draft includes supporting paragraphs. Check the original article as well, correct each choice and explanation, approve, then copy the HTML. Remove the automatic placement on that article. The automatic script already registers the reader, so omit the second script if the site layout already loads it.
 
@@ -69,7 +80,7 @@ The [extension ZIP](https://xjtlumedia.github.io/Modernblog/modernblog-extension
 2. Open `chrome://extensions` in Chrome. Enable Developer mode, choose **Load unpacked** and select that folder. Managed browsers can restrict this.
 3. Open the original article. Sign in or complete the site’s verification if needed. Wait until you can read the article and click **ModernBlog · Quiz this article**. If the page includes a ModernBlog quiz, the extension takes you to it.
 4. In a compatible [split view](https://developer.chrome.com/blog/split-view-api-extensions), the quiz opens on the left and the original tab stays on the right. Older browsers, pinned tabs and some groups use a panel on the page. Narrow windows can place the panel below the article. **Hide quiz** and **Show quiz** change the on-page layout.
-5. After grading, choose **Find in article** to highlight the source. **Refresh** reads the visible text again. Use **Save draft with source passages** for the editor. **Close quiz** stops observation and leaves the original open.
+5. Use **Choose passages** to change the selection or question count. After grading, choose **Find in article** to highlight the source. **Refresh** reads the visible text again. Use **Save draft with source passages** for the editor. **Close quiz** stops observation and leaves the original open.
 
 ### Signed-in articles and changing pages
 
@@ -108,6 +119,8 @@ The editor's hosted snippet uses a script that can change with future releases. 
 ## Author CLI
 
 The CLI uses the same schema and paragraph checks as the editor. It reads a UTF-8 Markdown article and writes to standard output. Use `npm.cmd` in Windows PowerShell if npm's wrapper drops flags. Keep the input and output files separate.
+
+The `auto`, `prompt` and `generate` commands accept `--count` (1–25), `--section` (a Markdown heading, ignoring case) and `--passage` (a passage number starting at 1). Repeat either selection flag to combine passages and sections. The signed-in `/api/ai/recall-questions` endpoint and `ai_recall_questions` tool accept the same choices as `count`, `sections` and `passageNumbers`, with arrays for the latter two. Invalid selections produce an error. Without these options ModernBlog uses the full article and adjusts the question count automatically.
 
 | Command after `npm run --silent widget:author --` | Result |
 | --- | --- |

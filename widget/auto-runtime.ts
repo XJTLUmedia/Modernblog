@@ -1,9 +1,11 @@
 import './reader'
+import './source-picker'
 import { dockToolbar, toolbarStyle } from './toolbar-layout'
 import { adoptStyles, css, html, render, nothing, unsafeCSS } from 'lit'
 import { html as element, literal } from 'lit/static-html.js'
 import { accessNotice, articleHeading, detectArticle, type Article } from './detect'
-import { generateQuiz } from './generate'
+import { generateSelection } from './generate'
+import { selectedBlocks, type Scope } from './source'
 import { label } from './identity'
 import { observePage } from './watch'
 import { saveDraft } from './save-draft'
@@ -49,6 +51,8 @@ const panelStyles = css`
     margin-top: 12px;
     font-size: 13px;
   }
+  .meta label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .meta input { accent-color: #5734c7; width: 16px; height: 16px; }
   button {
     font: inherit;
     color: inherit;
@@ -81,6 +85,8 @@ class AutoQuiz extends HTMLElement {
   private draft?: Quiz
   private refreshing = false
   private source?: Article
+  private scope: Scope = {}
+  private includeText = false
   private note = ''
   private problem = ''
   private update = ''
@@ -102,7 +108,11 @@ class AutoQuiz extends HTMLElement {
     this.end?.()
     this.end = undefined
   }
-  attributeChangedCallback() {
+  attributeChangedCallback(name: string) {
+    if (name === 'data-source' || name === 'data-count' || name === 'data-id') {
+      this.scope = { count: Number(this.dataset.count) || undefined }
+      this.includeText = false
+    }
     if (this.isConnected) this.refresh()
   }
   refresh(article?: Article, manual = false) {
@@ -110,29 +120,30 @@ class AutoQuiz extends HTMLElement {
     this.refreshing = true
     this.note = ''
     try {
-      const current = article || detectArticle(this.dataset.source)
+      this.source = undefined
+      const current = article || detectArticle(this.dataset.source, this.hasAttribute('data-toolbar'))
       if (!current) throw new Error(accessNotice() || quiet)
+      this.source = current
       const heading = articleHeading(current)
       // Site storage is already scoped to the origin. The toolbar needs no browsing URL.
       const id = __MODERNBLOG_EXTENSION__
-        ? 'article-' + label(heading + '|' + current.blocks[0].text)
+        ? 'article-' + label(heading + '|' + (selectedBlocks(current.blocks, this.scope)[0]?.text || ''))
         : this.dataset.id || 'page-' + label(location.origin + location.pathname + '|' + heading)
-      const count = Number(this.dataset.count) || 3
-      const signature = JSON.stringify([id, count, current.blocks.map((b) => [b.text, b.hints])])
+      const signature = JSON.stringify([id, this.scope.count, current.blocks.map(b =>
+        [b.text, b.hints, b.section, b.outside])])
       const changed = !!this.signature && this.signature !== signature
       if (this.signature !== signature || !this.draft) {
-        this.draft = generateQuiz(current.blocks, { id, count, title: 'From this article' })
+        if (changed) this.includeText = false
+        this.draft = generateSelection(current.blocks, this.scope, id, 'From this article')
         this.signature = signature
         this.dock?.fit()
       }
-      this.source = current
       if (__MODERNBLOG_EXTENSION__ && (changed || manual || this.problem)) {
         this.update = changed || this.problem ? 'Article updated. Questions refreshed.' : 'The quiz matches the current article.'
       }
       this.show()
     } catch (e) {
       this.draft = undefined
-      this.source = undefined
       this.update = ''
       this.show(e instanceof Error ? e.message : quiet)
     } finally {
@@ -148,7 +159,15 @@ class AutoQuiz extends HTMLElement {
       this.show()
       return
     }
-    saveDraft(this.draft, this.source.blocks)
+    saveDraft(this.draft, selectedBlocks(this.source.blocks, this.scope), this.includeText)
+  }
+  private applyScope = (scope: Scope) => {
+    this.scope = scope
+    this.signature = ''
+    this.includeText = false
+    this.update = ''
+    this.refresh()
+    return !!this.draft
   }
   private show(error = '') {
     this.problem = error
@@ -163,7 +182,7 @@ class AutoQuiz extends HTMLElement {
         ></${readerTag}>`
       : nothing
     const extension = this.hasAttribute('data-toolbar')
-    const empty = !draft && this.hasAttribute('data-quiet') && !extension
+    const empty = !draft && this.hasAttribute('data-quiet') && !extension && !this.scope.passages && !this.signature
     render(
       html`
 
@@ -185,13 +204,20 @@ class AutoQuiz extends HTMLElement {
                   ${draft ? html`<b>Live</b> · ${this.source!.blocks.length} visible passages` : 'Watching for article text'}
                   ${this.update ? html`<div>${this.update}</div>` : nothing}
                 </div>` : nothing}
+                ${this.source ? html`<modernblog-sources
+                  .blocks=${this.source.blocks} .quiz=${draft} .scope=${this.scope} .applyScope=${this.applyScope}
+                ></modernblog-sources>` : nothing}
                 ${draft ? reader : html`<p role="status">${error}</p>`}
                 <div class="meta">
                   ${draft ? html`<span>${extension
                     ? 'Generated on this device · This site can read saved progress'
                     : 'Generated on this device · Check the source after answering'}</span>` : nothing}
                   ${this.note ? html`<span role="status">${this.note}</span>` : nothing}
-                  ${draft && this.hasAttribute('data-review') ? html`<button @click=${() => this.downloadDraft()}>Save draft with source passages</button>` : nothing}
+                  ${draft && this.hasAttribute('data-review') ? html`
+                    <button @click=${() => this.downloadDraft()}>Save draft with source passages</button>
+                    <label><input type="checkbox" .checked=${this.includeText}
+                      @change=${(e: Event) => { this.includeText = (e.target as HTMLInputElement).checked }}>
+                      Include all selected text in the draft</label>` : nothing}
                   ${!draft && !extension ? html`<button @click=${() => this.refresh()}>Try again</button>` : nothing}
                 </div>
               </div>`
@@ -209,6 +235,7 @@ function readingColumn({ root, blocks }: Article) {
   if (!/^(?:contents|(?:inline-)?(?:grid|flex))$/.test(getComputedStyle(root).display)) return root
   const sizes = new Map<HTMLElement, number>()
   for (const { node, text } of blocks) {
+    if (!root.contains(node)) continue
     let column = node.parentElement
     while (column && column !== root && column.parentElement !== root) column = column.parentElement
     if (column && column !== root && column.matches('article,main,div,section'))
@@ -271,7 +298,8 @@ export function install(script: HTMLScriptElement | null, toolbar = false) {
       if (source.root === document.body) {
         const last = source.blocks[source.blocks.length - 1].node
         const after = last.closest('ol,ul,blockquote') || last
-        after.after(el)
+        if (after === document.body) after.append(el)
+        else after.after(el)
       } else readingColumn(source).append(el)
     }
     el.refresh(source)

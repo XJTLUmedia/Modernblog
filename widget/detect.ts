@@ -1,9 +1,7 @@
 import { Readability } from '@mozilla/readability'
 import { normalize } from './model'
-import { exclude, isPassage, prose } from './passages'
-import type { Block } from './generate'
+import { exclude, readPassages, type Passage } from './passages'
 
-export type Passage = Block & { node: HTMLElement }
 export type Article = { root: HTMLElement; blocks: Passage[] }
 const story = '.available-content .body.markup,article .body.markup,[data-testid="storyContent"],.postArticle-content,.standalone-post-body__blocks,.prp-pages-output'
 const primary =
@@ -65,30 +63,6 @@ export function accessNotice() {
   return ''
 }
 
-function collect(root: HTMLElement): Passage[] {
-  const blocks: Passage[] = []
-  let total = 0
-  let examined = 0
-  const nodes = root.querySelectorAll<HTMLElement>(prose)
-  for (const node of nodes.length ? nodes : [root]) {
-    if (++examined > 5000 || blocks.length >= 500 || total >= 180000) break
-    if (node.childElementCount > 60 || !node.childNodes.length) continue
-    if (!isPassage(node)) continue
-    const text = normalize(node.innerText)
-    if (text.length < 25 || text.length > 6000) continue
-    let links = 0
-    for (const a of node.querySelectorAll('a')) links += a.textContent?.length || 0
-    if (links > text.length * 0.5) continue
-    const hints = Array.from(node.querySelectorAll<HTMLElement>('code,strong,b,dfn,abbr,kbd,em,mark'))
-      .map((e) => normalize(e.innerText))
-      .filter((t) => t.length >= 2 && t.length <= 54 && text.includes(t))
-      .slice(0, 20)
-    blocks.push({ node, text, hints })
-    total += text.length
-  }
-  return blocks
-}
-
 // Readability can change its input DOM. Build a detached, text-only copy with no URL,
 // media, script, form values or custom elements and keep the original nodes for navigation.
 function inferBody(blocks: Passage[]) {
@@ -125,7 +99,7 @@ function inferBody(blocks: Passage[]) {
   return root ? { root, blocks: kept } : null
 }
 
-export function detectArticle(selector?: string): Article | null {
+export function detectArticle(selector?: string, interactive = false): Article | null {
   if (!document.body) return null
   if (selector) {
     let root: HTMLElement | null
@@ -135,22 +109,27 @@ export function detectArticle(selector?: string): Article | null {
       throw new Error('The article selector is invalid.')
     }
     if (!root || root.closest(exclude)) return null
-    const blocks = collect(root)
+    const blocks = readPassages(root)
     return blocks.length ? { root, blocks } : null
   }
   if (accessNotice()) return null
   const post = postBody()
   if (post !== undefined) {
     if (!post || post.closest(exclude)) return null
-    const blocks = collect(post)
+    const blocks = readPassages(post)
     return blocks.length ? { root: post, blocks } : null
   }
-  const nodes = collect(document.body)
+  const nodes = readPassages(document.body)
+  if (!nodes.length) return null
+  const page = { root: document.body, blocks: nodes }
   for (const selector of [story, primary, container]) {
     const groups = new Map<HTMLElement, Passage[]>()
     for (const block of nodes) {
-      const root = block.node.closest<HTMLElement>(selector)
-      if (!root) continue
+      const match = block.node.closest<HTMLElement>(selector)
+      if (!match) continue
+      // Publishers can mark each section as articleBody or storyContent.
+      // Group them back into the enclosing article before comparing stories.
+      const root = match.closest('article') || match
       const group = groups.get(root) || []
       group.push(block)
       groups.set(root, group)
@@ -164,8 +143,16 @@ export function detectArticle(selector?: string): Article | null {
       .sort((a, b) => b.size - a.size)
     if (!ranked.length) continue
     // A feed of similar-sized stories is not a single article.
-    if (ranked.length > 1 && ranked[1].size > ranked[0].size * 0.55) return null
-    return ranked[0]
+    if (ranked.length > 1 && ranked[1].size > ranked[0].size * 0.55)
+      return interactive ? page : null
+    const root = ranked[0].root
+    for (const block of nodes) if (!root.contains(block.node)) block.outside = true
+    return { root, blocks: nodes }
   }
-  return nodes.length >= 2 ? inferBody(nodes) : null
+  // An explicit reader request can also be a plain page with no semantic
+  // landmarks. Use Readability for placement on unmarked publisher pages.
+  if (interactive || nodes.length === 1 || nodes.length > 700) return page
+  const inferred = inferBody(nodes)
+  if (inferred && nodes.every(b => inferred.root.contains(b.node))) return { root: inferred.root, blocks: nodes }
+  return page
 }

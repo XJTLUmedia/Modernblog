@@ -1,12 +1,22 @@
 # ModernBlog learning widget
 
-Decision and implementation plan · updated 26 December 2026
+Decision and implementation plan · updated 27 December 2026
 
 ## Product decision
 
 Serve authors who already publish technical tutorials in Markdown. Give them a way to check what readers remember without migrating their sites or asking readers for credentials. A reader should be able to read the whole article, make a choice, see a correction, locate the evidence, and revisit missed questions. A publisher should be able to inspect every claim before publishing.
 
 Early feedback raised four problems. Migrating a blog is costly, readers do not want API keys, incorrect answers can teach mistakes and readers forget details over time. Judge the design by whether publishers can deploy it successfully and readers can verify the answers.
+
+## Article coverage and passage selection in 1.3
+
+The [passage reader](../widget/passages.ts) collects the readable text of the current document in order, including the end of long articles. The [selection controls](../widget/source-picker.ts) show what is available, what is selected and which paragraphs the questions cite. The default uses the article. Readers can include additional page text, restrict the quiz to sections or paragraphs, or work through uncited passages. A draft saves only cited text unless the reader opts to keep the entire selection.
+
+For long elements such as a plain-text document, the [source highlighter](../widget/highlight.ts) uses [dom-anchor-text-position](https://github.com/tilgovi/dom-anchor-text-position) to locate a unique quote in the original document. The [CSS Custom Highlight API](https://developer.mozilla.org/en-US/docs/Web/API/CSS_Custom_Highlight_API) lets the reader mark that range without rewriting the article.
+
+The [generator](../widget/generate.ts) scores eligible sentences in consecutive batches. It uses [Compromise](https://github.com/spencermountain/compromise) for English part-of-speech tags alongside [yake-ts](https://github.com/jayf0x/yake-ts) and the document’s formatting. It gives distinct headings a turn when the quiz is long enough. Shorter quizzes draw from successive ranges of the reading. Questions, answer choices and context come from the selection. The complete reading is used to reject ambiguous source links.
+
+[Steuer et al.](https://arxiv.org/abs/2110.04123) study which sentences and answers make useful questions. [Hadifar et al.](https://aclanthology.org/2023.eacl-srw.13/) consider relevance and topic diversity across educational documents. [Carbonell and Goldstein](https://doi.org/10.1145/290941.291025) study redundancy in ranked results. These ideas inform the coverage rules. The automatic question count and the use of headings are product choices. [Kubik et al.](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4952927) study retrieval practice between reading blocks in a university course. The learning effects of this widget have yet to be measured.
 
 ## Automatic generation in 1.1
 

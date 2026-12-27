@@ -16,11 +16,13 @@
   <main>
     <div class="source"><span id="count">Reading the article</span><span id="local">On this device</span></div>
     <h1 id="heading">Article quiz</h1>
+    <modernblog-sources id="sources"></modernblog-sources>
     <div id="state" role="status">Looking for the visible article in the other tab…</div>
     <div id="practice"></div>
     <footer hidden id="actions">
       <button type="button" id="save">Save draft with source passages</button>
-      <p>Progress stays in this browser. A saved draft includes the quoted passages.</p>
+      <p><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text in the draft</label></p>
+      <p>Progress stays in this browser. Drafts include only cited passages unless you opt in.</p>
     </footer>
   </main>
 </body>

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyValues } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
 import { parseQuiz, sizeLimit, type Question, type Quiz } from './model'
 import { findPassages } from './passages'
+import { highlightPassage, type SourceHighlight } from './highlight'
 import { Progress } from './progress'
 import { styles } from './reader-style'
 
@@ -60,7 +61,7 @@ export class ModernQuiz extends LitElement {
   private finding = ''
   private confirmReset = false
   private timer?: number
-  private highlight?: Animation
+  private highlight?: SourceHighlight
   private syncProgress = (event: Event) => {
     if (!this.quiz || !this.progress.sync(event instanceof StorageEvent ? event : undefined)) return
     clearTimeout(this.timer)
@@ -207,13 +208,8 @@ export class ModernQuiz extends LitElement {
     }
     this.finding = 'found'
     this.requestUpdate()
-    const passage = matches[0]
-    passage.scrollIntoView({ block: 'center', behavior: 'instant' })
     this.highlight?.cancel()
-    this.highlight = passage.animate?.(
-      [{ backgroundColor: '#ffe28399' }, { backgroundColor: '#ffe28399' }],
-      8000,
-    )
+    this.highlight = highlightPassage(matches[0], quote)
     void this.focusOn('.back')
   }
 

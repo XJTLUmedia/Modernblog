@@ -63,6 +63,11 @@
   max-height: min(52vh, 475px); padding-right: 10px; border-radius: 5px;
 }
 #web-passages p { scroll-margin-block: 30px; }
+#web-passages h3 { margin: 24px 0 10px; }
+#web-passages h3:first-child { margin-top: 0; }
+#web-quiz [role=alert] { padding: 12px; color: #85382d; background: #fff5f0; border-radius: 10px; }
+#draft-actions label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#full-source { accent-color: var(--accent); flex: none; width: 16px; height: 16px; }
 .gen-actions { margin-top: 14px; justify-content: center; gap: 15px; }
 .gen-actions button { padding: 8px 14px; }
 .gen-actions a { font-size: 14px; }

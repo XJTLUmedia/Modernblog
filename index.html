@@ -23,7 +23,7 @@
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
-      <div><p>Turn a public link into a quiz and read the article beside it. For subscriber posts, use the extension on the page you can already read.</p>
+      <div><p>Quiz the whole article or choose specific sections and passages. Read the source beside each question. For subscriber posts, use the extension on the page you can already read.</p>
         <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="studio.html">Open the quiz editor →</a></div></div>
     </section>
     <section id="install" aria-labelledby="generate-title">
@@ -88,12 +88,16 @@
         </div>
         <article class="spread reading-split" aria-labelledby="import-title">
           <div class="demo" id="quiz-side" role="region" aria-label="Quiz" tabindex="0">
+            <div id="web-sources"></div>
             <div id="web-quiz"></div>
-            <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
-            <small>Practice stays in this tab. Drafts include the cited passages.</small>
+            <div id="draft-actions">
+              <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
+              <small><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text when saving or editing</label></small>
+              <small>Practice stays in this tab. Drafts include only cited passages by default.</small>
+            </div>
           </div>
           <div class="paper imported-paper" id="reading-side">
-            <div class="reading-bar"><span class="eyebrow">Article</span>
+            <div class="reading-bar"><span class="eyebrow" id="reading-label">Article</span>
               <a class="ref" id="original-article" target="_blank" rel="noopener noreferrer" hidden>Open original article ↗</a>
             </div>
             <h2 id="import-title"></h2>
@@ -127,7 +131,7 @@
     </section>
     <section class="install" id="embed">
       <div><p class="eyebrow">For publishers</p><h2>One script.<br>Every article.</h2>
-        <p>Paste this once in your site’s layout. It finds the main article and adds up to three questions after the text. No API key, server or question file.</p>
+        <p>Paste this once in your site’s layout. Questions cover the article from start to finish. Readers can choose sections and adjust the question count. No API key, server or question file.</p>
         <a class="action" href="automatic-quizzes.html">Read the publishing guide →</a></div>
       <div class="code">
         <h3>Automatic embed</h3>
@@ -141,7 +145,7 @@
     </section>
     <section class="toolbar" id="extension">
       <div><p class="eyebrow">For readers</p><h2>Quiz the page you’re reading.</h2>
-      <p>Open the article, sign in if needed, and click ModernBlog in your browser toolbar. Read the original on the right and answer on the left. The quiz updates when new paragraphs appear. After a sign-in redirect, click the extension again if needed. Narrow windows can put the quiz below the article.</p></div>
+      <p>Open the article, sign in if needed, and click ModernBlog in your browser toolbar. Read the original on the right and answer on the left. Use <strong>Choose passages</strong> to focus on particular sections. The quiz updates when new paragraphs appear. After a sign-in redirect, click the extension again if needed.</p></div>
       <div><a class="action" href="modernblog-extension.zip" download>Download extension ↓</a>
       <a class="textlink" href="walkthrough.mp4">Watch the walkthrough ↗</a>
       <p>Unzip the download. Open chrome://extensions, turn on Developer mode, choose Load unpacked and select the extracted folder. For an existing install, replace the extracted files and click Reload.</p></div>

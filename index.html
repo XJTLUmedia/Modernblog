@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="generator.css">
   <script defer src="lesson.js"></script>
   <script defer src="generator.js"></script>
-  <script type="application/json" id="tutorial-data">{"article":"# How HTTP caching works\n\nWhen you revisit a page, the browser can often skip a download. The `Cache-Control` header tells it when that’s safe.\n\n## Freshness\n\nA response with `max-age=60` is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.\n\n## Storage and validation\n\nWith `no-cache`, the browser may keep a copy but must validate it before reuse. By contrast, `no-store` tells the cache to avoid storing the response.\n\nThe browser can send an identifier called an `ETag` back in an `If-None-Match` header. If the version still matches, the server can reply with `304 Not Modified` and no body.","quiz":{"version":1,"id":"modernblog-cache-guide","title":"Quick check","questions":[{"id":"fresh","prompt":"A cached response is 30 seconds old. With max-age=60, can the browser reuse it now?","choices":["Only after checking with the server","Yes, for a normal request","No, it must download a new copy"],"answer":1,"explanation":"At 30 seconds, the response is still inside the 60-second freshness window.","quote":"A response with max-age=60 is fresh while its age is under 60 seconds."},{"id":"revalidate","prompt":"Which directive allows storage but requires validation before reuse?","choices":["no-cache","no-store","max-age=3600"],"answer":0,"explanation":"The name is easy to misread. The cache may keep the response, but must check before using it again.","quote":"With no-cache, the browser may keep a copy but must validate it before reuse."},{"id":"status","prompt":"When the stored version still matches, what can the server send instead of the full response?","choices":["201 Created","404 Not Found","304 Not Modified"],"answer":2,"explanation":"The browser can reuse the saved body after a successful validation. That saves bandwidth on the response.","quote":"If the version still matches, the server can reply with 304 Not Modified and no body."}]}}</script>
+  <script type="application/json" id="tutorial-data">{"article":"# How HTTP caching works\n\nThe `Cache-Control` response header specifies the rules for storing and reusing a response. A server uses the `private` directive to keep personalized responses out of shared caches.\n\n## Freshness\n\nA response with `max-age=60` is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.\n\n## Storage rules\n\nWith `no-cache`, the browser may keep a copy but must validate it before reuse. With `no-store`, the browser must avoid storing the response.\n\n## Checking a saved copy\n\nThe browser uses a conditional GET request to check whether a saved copy is still current. The browser can send an identifier called an `ETag` back in an `If-None-Match` header.\n\n## Reading the reply\n\nIf the version still matches, the server can reply with `304 Not Modified` and no body. If the version has changed, the server can reply with `200 OK` and the updated body.","quiz":{"version":1,"id":"modernblog-cache-guide","title":"Quick check","questions":[{"id":"fresh","prompt":"A cached response is 30 seconds old. With max-age=60, can the browser reuse it now?","choices":["Only after checking with the server","Yes, for a normal request","No, it must download a new copy"],"answer":1,"explanation":"At 30 seconds, the response is still inside the 60-second freshness window.","quote":"A response with max-age=60 is fresh while its age is under 60 seconds.","followUp":{"prompt":"With max-age=60, when does the response first become stale?","choices":["At 59 seconds","At 60 seconds","At 61 seconds"],"answer":1,"explanation":"Freshness requires the age to be strictly less than 60 seconds. At 60 the response is already stale."}},{"id":"revalidate","prompt":"Which directive allows storage but requires validation before reuse?","choices":["no-cache","no-store","max-age=3600"],"answer":0,"explanation":"The name is easy to misread. The cache may keep the response, but must check before using it again.","quote":"With no-cache, the browser may keep a copy but must validate it before reuse.","followUp":{"prompt":"A response with no-cache was saved a second ago. What must the browser do before reusing it?","choices":["Wait until it is a minute old","Discard the copy immediately","Validate the saved copy"],"answer":2,"explanation":"Even a recently stored copy needs validation under no-cache."}},{"id":"status","prompt":"When the stored version still matches, what can the server send instead of the full response?","choices":["201 Created","404 Not Found","304 Not Modified"],"answer":2,"explanation":"The browser can reuse the saved body after a successful validation. That saves bandwidth on the response.","quote":"If the version still matches, the server can reply with 304 Not Modified and no body.","followUp":{"prompt":"A conditional GET returns 304 Not Modified. Where does the browser get the response body?","choices":["From its saved copy","From the body of the 304 response","From the status code itself"],"answer":0,"explanation":"The server confirms the match without sending the content again. The saved copy supplies the body."}}]}}</script>
 </head>
 <body>
   <nav aria-label="Main"><a class="brand" href="./index.html"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
@@ -23,7 +23,7 @@
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
-      <div><p>Quiz the whole article or choose specific sections and passages. Read the source beside each question. For subscriber posts, use the extension on the page you can already read.</p>
+      <div><p>Practice the details of an article, check each answer against the source and take a follow-up quiz on what you missed. See your score and when to review again.</p>
         <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="studio.html">Open the quiz editor →</a></div></div>
     </section>
     <section id="install" aria-labelledby="generate-title">
@@ -72,6 +72,8 @@
             </details>
           </div>
           <p class="gen-hint" id="text-policy" hidden>Text stays in this tab. Pasting generates a quiz automatically.</p>
+          <label class="remember"><input id="remember" type="checkbox" checked autocomplete="off">
+            Keep scores and review dates for new quizzes in this browser</label>
         </form>
         <div id="gen-status" role="status" aria-live="polite"></div>
         <div id="recovery" hidden>
@@ -93,7 +95,8 @@
             <div id="draft-actions">
               <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
               <small><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text when saving or editing</label></small>
-              <small>Practice stays in this tab. Drafts include only cited passages by default.</small>
+              <small id="review-policy"></small>
+              <small>Drafts include only cited passages by default.</small>
             </div>
           </div>
           <div class="paper imported-paper" id="reading-side">
@@ -107,14 +110,17 @@
       </div>
     <article id="sample-lesson" class="spread" aria-labelledby="lesson">
       <div class="paper" id="article-text">
-        <div class="eyebrow"><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
+        <div class="eyebrow" data-quiz-ignore><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
         <h2 id="lesson">How HTTP caching works</h2>
-        <p>When you revisit a page, the browser can often skip a download. The <code>Cache-Control</code> header tells it when that’s safe.</p>
+        <p>The <code>Cache-Control</code> response header specifies the rules for storing and reusing a response. A server uses the <code>private</code> directive to keep personalized responses out of shared caches.</p>
         <h3>Freshness</h3>
         <p>A response with <code>max-age=60</code> is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.</p>
-        <h3>Storage and validation</h3>
-        <p>With <code>no-cache</code>, the browser may keep a copy but must validate it before reuse. By contrast, <code>no-store</code> tells the cache to avoid storing the response.</p>
-        <p>The browser can send an identifier called an <code>ETag</code> back in an <code>If-None-Match</code> header. If the version still matches, the server can reply with <code>304 Not Modified</code> and no body.</p>
+        <h3>Storage rules</h3>
+        <p>With <code>no-cache</code>, the browser may keep a copy but must validate it before reuse. With <code>no-store</code>, the browser must avoid storing the response.</p>
+        <h3>Checking a saved copy</h3>
+        <p>The browser uses a conditional GET request to check whether a saved copy is still current. The browser can send an identifier called an <code>ETag</code> back in an <code>If-None-Match</code> header.</p>
+        <h3>Reading the reply</h3>
+        <p>If the version still matches, the server can reply with <code>304 Not Modified</code> and no body. If the version has changed, the server can reply with <code>200 OK</code> and the updated body.</p>
         <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching">Further reading on MDN ↗</a>
       </div>
       <div class="demo">
@@ -124,7 +130,7 @@
         </div>
         <div id="practice"><modern-quiz-auto theme="light" data-source="#article-text" data-id="modernblog-auto-cache"></modern-quiz-auto></div>
         <noscript>Enable JavaScript to generate questions from this lesson.</noscript>
-        <small>Progress stays in this browser. No sign-in or API key.</small>
+        <small>Scores and spaced reviews stay in this browser. No sign-in or API key.</small>
         <small><a class="textlink" id="edit-quiz" href="studio.html?tutorial=auto">Edit these questions →</a></small>
       </div>
     </article>

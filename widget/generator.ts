@@ -2,6 +2,7 @@ import { splitReader } from './split-reader'
 import './source-picker'
 import type { SourcePicker } from './source-picker'
 import { generateSelection } from './generate'
+import { label as fingerprint } from './identity'
 import { selectedBlocks, type Block, type Scope } from './source'
 import type { Quiz } from './model'
 import { fileReading, ImportError, textReading, type Reading } from './import-article'
@@ -26,6 +27,7 @@ let endSplit: (() => void) | undefined
 const cancel = byId('cancel-load')
 const submit = byId<HTMLButtonElement>('make-quiz')
 const includeText = byId<HTMLInputElement>('full-source')
+const remember = byId<HTMLInputElement>('remember')
 let job: AbortController | undefined
 let mode: 'url' | 'text' = 'url'
 
@@ -102,6 +104,10 @@ function draftActions(quiz: Quiz, blocks: Block[]) {
 }
 
 function show(article: Reading, url?: URL) {
+  const saveProgress = remember.checked
+  byId('review-policy').textContent = saveProgress
+    ? 'Reopen this draft or generate the same questions here to resume your reviews.'
+    : 'Session only. Leaving this quiz clears its score and review dates.'
   const sources = document.createElement('modernblog-sources') as SourcePicker
   sources.blocks = article.blocks
   sources.snapshot = !!article.draft
@@ -141,9 +147,12 @@ function show(article: Reading, url?: URL) {
       credits.textContent += ' · ' + label
       const widget = document.createElement('modern-quiz')
       widget.setAttribute('theme', 'light')
-      widget.setAttribute('ephemeral', '')
+      if (!saveProgress) widget.setAttribute('ephemeral', '')
       widget.dataset.source = '#web-passages'
-      widget.dataset.quiz = JSON.stringify(quiz)
+      // Imports cannot choose a publisher's storage key. Reopening the same
+      // draft restores its score without storing any of the imported text.
+      const id = 'import-' + fingerprint(JSON.stringify(quiz.questions))
+      widget.dataset.quiz = JSON.stringify({ ...quiz, id })
       byId('web-quiz').replaceChildren(widget)
       byId('draft-actions').hidden = false
       draftActions(quiz, blocks)

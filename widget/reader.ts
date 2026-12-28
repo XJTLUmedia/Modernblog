@@ -1,6 +1,6 @@
 import { html, LitElement, nothing, type PropertyValues } from 'lit'
 import { keyed } from 'lit/directives/keyed.js'
-import { parseQuiz, sizeLimit, type Question, type Quiz } from './model'
+import { parseQuiz, sizeLimit, type Exercise, type Question, type Quiz } from './model'
 import { findPassages } from './passages'
 import { highlightPassage, type SourceHighlight } from './highlight'
 import { Progress } from './progress'
@@ -8,6 +8,10 @@ import { styles } from './reader-style'
 
 // esbuild removes the hosted-quiz loader entirely from the toolbar package.
 declare const __MODERNBLOG_EXTENSION__: boolean
+
+type Round = 'Quiz' | 'Follow-up quiz' | 'Spaced review'
+const percent = (correct: number, total: number) => Math.round(100 * correct / total) + '%'
+const dateTime = (date: Date) => date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 async function download(src: string, signal: AbortSignal) {
   const url = new URL(src, document.baseURI)
@@ -52,12 +56,14 @@ export class ModernQuiz extends LitElement {
   private error = ''
   private queue: Question[] = []
   private index = 0
-  private score = 0
+  private round: Round = 'Quiz'
+  private outcomes: boolean[] = []
+  private exercise?: Exercise
+  private recall = false
   private choice = -1
   private checked = false
   private pending = false
   private stale = false
-  private reviewOnly = false
   private finding = ''
   private confirmReset = false
   private timer?: number
@@ -66,7 +72,7 @@ export class ModernQuiz extends LitElement {
     if (!this.quiz || !this.progress.sync(event instanceof StorageEvent ? event : undefined)) return
     clearTimeout(this.timer)
     this.timer = undefined
-    if (this.reviewOnly && !this.progress.count) this.begin(this.quiz.questions, false)
+    if (!this.progress.count && !this.queue[this.index]) this.begin(this.quiz.questions, false)
     else this.requestUpdate()
   }
 
@@ -130,15 +136,22 @@ export class ModernQuiz extends LitElement {
     )
       target.scrollIntoView({ block: 'center' })
   }
-  private begin(items: Question[], focus = true) {
+  private begin(items: Question[], focus = true, round: Round = 'Quiz') {
     this.queue = items
-    this.index = this.score = 0
-    this.reviewOnly = !items.length
+    this.index = 0
+    this.outcomes = []
+    this.round = round
     this.confirmReset = false
     this.advanceState()
     if (focus) void this.focusOn('h2')
   }
   private advanceState() {
+    // Always grade the original card. Keep the displayed variant fixed while
+    // another tab (or the async answer check) updates the schedule.
+    const q = this.queue[this.index]
+    const retry = this.round === 'Follow-up quiz'
+    this.exercise = q?.followUp && retry && !this.progress.usedFollowUp(q) ? q.followUp : q
+    this.recall = retry && !q?.followUp
     this.choice = -1
     this.checked = false
     this.pending = false
@@ -151,7 +164,8 @@ export class ModernQuiz extends LitElement {
   }
   private async check() {
     const q = this.queue[this.index]
-    if (this.pending || this.checked || this.choice < 0 || !q) return
+    const exercise = this.exercise
+    if (this.pending || this.checked || this.choice < 0 || !q || !exercise || this.recall) return
     if ((this.passageNodes || this.hasAttribute('data-source')) &&
         findPassages(this, q.quote, this.passageNodes).length !== 1) {
       this.stale = true
@@ -160,7 +174,7 @@ export class ModernQuiz extends LitElement {
       return
     }
     const progress = this.progress
-    const correct = this.choice === q.answer
+    const correct = this.choice === exercise.answer
     this.pending = true
     this.requestUpdate()
     if (this.verifySource) {
@@ -174,11 +188,11 @@ export class ModernQuiz extends LitElement {
         return
       }
     }
-    await progress.record(q, correct)
-    if (this.progress !== progress || !this.isConnected || !this.quiz) return
+    await progress.record(q, correct, exercise === q.followUp)
+    if (this.progress !== progress || !this.isConnected || !this.quiz || q !== this.queue[this.index]) return
     this.pending = false
     this.checked = true
-    if (correct) this.score++
+    this.outcomes.push(correct)
     this.requestUpdate()
     void this.focusOn('.feedback')
   }
@@ -213,47 +227,67 @@ export class ModernQuiz extends LitElement {
     void this.focusOn('.back')
   }
 
+  private get score() {
+    return this.outcomes.filter(Boolean).length
+  }
   private session() {
     if (this.pending) return html`<p role="status">Clearing progress…</p>`
     const all = this.quiz!.questions
-    const missed = all.filter((q) => this.progress.missed(q))
-    const unseen = all.filter((q) => !this.progress.seen(q))
-    const due = all.filter((q) => this.progress.due(q))
-    const next = this.progress.next
-    if (next && !due.length && !this.timer) {
-      this.timer = window.setTimeout(
-        () => {
-          this.timer = undefined
-          this.requestUpdate()
-        },
-        Math.min(2147483647, Math.max(200, next.valueOf() - Date.now() + 50)),
-      )
+    const missed = all.filter(q => this.progress.missed(q))
+    const unseen = all.filter(q => !this.progress.seen(q))
+    const now = Date.now()
+    const scheduled = all.filter(q => this.progress.seen(q))
+      .sort((a, b) => this.progress.dueAt(a)!.valueOf() - this.progress.dueAt(b)!.valueOf())
+    const due = scheduled.filter(q => this.progress.dueAt(q)!.valueOf() <= now)
+    const next = this.progress.nextAfter(now)
+    const first = this.progress.firstScore
+    const total = this.outcomes.length
+    if (next && !this.timer) {
+      this.timer = window.setTimeout(() => {
+        this.timer = undefined
+        this.requestUpdate()
+      }, Math.min(2147483647, Math.max(200, next.valueOf() - now + 50)))
     }
     return html`
-      <h2 tabindex="-1">
-        ${this.reviewOnly ? 'Welcome back' : this.score + ' of ' + this.queue.length + ' correct this round'}
+      <h2 class="result" tabindex="-1">
+        ${total ? html`<span class="grade">${percent(this.score, total)}</span>
+          <span>${this.round} score <small>${this.score} of ${total} correct</small></span>` : 'Welcome back'}
       </h2>
-      <p>${this.progress.count} of ${all.length} practiced · ${missed.length} missed</p>
-      ${
-        next
-          ? html`<p class="small">
-              ${
-                due.length
-                  ? 'You have questions due for review.'
-                  : 'Next review on this device · ' +
-                    next.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-              }
-            </p>`
-          : nothing
-      }
+      ${first.total && (!total || first.total !== total || this.round !== 'Quiz' || this.score !== first.correct)
+        ? html`<p class="baseline">First attempts · ${first.correct} of ${first.total} correct (${percent(first.correct, first.total)})</p>`
+        : nothing}
+      <p class="summary">${this.progress.count} of ${all.length} practiced · ${missed.length} missed</p>
+      ${missed.length ? html`
+        <button class="primary follow" @click=${() => this.begin(missed, true, 'Follow-up quiz')}>
+          Follow-up quiz (${missed.length}) <span aria-hidden="true">→</span>
+        </button>
+        <p class="small">Practice just the questions you missed. Your first score stays the same.</p>` : nothing}
+      ${scheduled.length ? html`
+        <div class="schedule">
+          <div class="schedule-title">Spaced review <span>${due.length} due now</span></div>
+          ${next ? html`<p class="small">Next review · <time datetime=${next.toISOString()}>${dateTime(next)}</time></p>` : nothing}
+          ${due.length ? html`<button class=${missed.length ? 'outline' : ''}
+            @click=${() => this.begin(due, true, 'Spaced review')}>Review due (${due.length})</button>` : nothing}
+          <details>
+            <summary>Review schedule</summary>
+            <ol>
+              ${scheduled.map(q => {
+                const when = this.progress.dueAt(q)!
+                const missed = this.progress.missed(q)
+                const item = this.progress.usedFollowUp(q) && q.followUp ? q.followUp : q
+                return html`<li>
+                  <span class=${missed ? 'miss' : 'hit'}>${missed ? 'Missed' : 'Correct'}</span>
+                  · <time datetime=${when.toISOString()}>${when.valueOf() <= now ? 'Due now' : dateTime(when)}</time>
+                  <div>${item.prompt}</div>
+                  ${missed ? html`<div class="correction">Answer · ${item.choices[item.answer]}</div>` : nothing}
+                </li>`
+              })}
+            </ol>
+            <p class="small">Each answer updates its own review date. Missed questions return sooner.</p>
+          </details>
+        </div>` : nothing}
       <div class="buttons">
         ${unseen.length ? html`<button @click=${() => this.begin(unseen)}>Continue (${unseen.length})</button>` : nothing}
-        ${due.length ? html`<button @click=${() => this.begin(due)}>Review due (${due.length})</button>` : nothing}
-        ${
-          missed.length && (missed.length !== due.length || missed.some((q) => !due.includes(q)))
-            ? html`<button @click=${() => this.begin(missed)}>Retry missed (${missed.length})</button>`
-            : nothing
-        }
         <button class="outline" @click=${() => this.begin(all)}>Practice all</button>
       </div>
       ${
@@ -296,7 +330,8 @@ export class ModernQuiz extends LitElement {
     `
   }
 
-  private question(q: Question) {
+  private question(card: Question) {
+    const q = this.exercise!
     if (this.stale) return html`
       <p tabindex="-1" role="alert">The supporting passage changed or is no longer visible. This answer was not graded.</p>
       ${this.refreshSource ? html`<button @click=${() => {
@@ -305,7 +340,17 @@ export class ModernQuiz extends LitElement {
         this.requestUpdate()
       }}>Refresh quiz</button>` : html`<p>Reload the article to check for a newer quiz.</p>`}
     `
+    if (this.recall) return html`
+      <h2 tabindex="-1">${q.prompt}</h2>
+      <p class="recall">Try to recall the answer before you look at the choices.</p>
+      <button class="primary" @click=${() => {
+        this.recall = false
+        this.requestUpdate()
+        void this.focusOn('input')
+      }}>Show choices <span aria-hidden="true">→</span></button>
+    `
     const correct = this.choice === q.answer
+    const next = this.progress.dueAt(card)
     return html`
       <h2 tabindex="-1" id="prompt">${q.prompt}</h2>
       <fieldset aria-labelledby="prompt" ?disabled=${this.checked || this.pending}>
@@ -355,9 +400,9 @@ export class ModernQuiz extends LitElement {
                 <strong id="result"
                   >${correct ? 'Correct' : 'Correct answer · ' + q.choices[q.answer]}</strong
                 >
-                <p id="explanation">${q.explanation}</p>
-                <blockquote>${q.quote}</blockquote>
-                <button class="link source" @click=${() => this.findSource(q.quote)}>
+                ${q.explanation !== card.quote ? html`<p id="explanation">${q.explanation}</p>` : nothing}
+                <blockquote id=${q.explanation === card.quote ? 'explanation' : nothing}>${card.quote}</blockquote>
+                <button class="link source" @click=${() => this.findSource(card.quote)}>
                   Find in article <span aria-hidden="true">↗</span>
                 </button>
                 ${
@@ -376,6 +421,8 @@ export class ModernQuiz extends LitElement {
                       </button>`
                     : html`<span role="status">${this.finding}</span>`
                 }
+                ${!correct ? html`<p class="small">Added to your follow-up quiz.</p>` : nothing}
+                ${next ? html`<p class="small">Review again · <time datetime=${next.toISOString()}>${dateTime(next)}</time></p>` : nothing}
               </div>
               <button class="primary" @click=${this.next}>
                 ${this.index === this.queue.length - 1 ? 'See results' : 'Next question'}
@@ -402,15 +449,19 @@ export class ModernQuiz extends LitElement {
               d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z"
               fill="currentColor"
             /></svg
-          >${this.quiz.title}
+          >${this.round === 'Quiz' ? this.quiz.title : this.round}
         </div>
         ${q ? html`<span>${this.index + 1} / ${this.queue.length}</span>` : nothing}
       </header>
       ${
         q
           ? html`<div class="bar" aria-hidden="true">
-                ${this.queue.map((_, i) => html`<i class=${i <= this.index ? 'on' : ''}></i>`)}
+                ${this.queue.map((_, i) => html`<i class=${i < this.outcomes.length
+                  ? this.outcomes[i] ? 'hit' : 'miss' : i === this.index ? 'on' : ''}></i>`)}
               </div>
+              <div class="score" role="status">${this.outcomes.length
+                ? 'Score · ' + this.score + ' of ' + this.outcomes.length + ' correct (' + percent(this.score, this.outcomes.length) + ')'
+                : this.round === 'Follow-up quiz' ? 'Missed questions only' : this.round === 'Spaced review' ? 'Due now' : 'Score · No answers yet'}</div>
               ${keyed(q.id, this.question(q))}`
           : this.session()
       }

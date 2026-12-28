@@ -100,7 +100,7 @@ export const styles = css`
   .bar {
     display: flex;
     gap: 5px;
-    margin: 17px 0 23px;
+    margin: 15px 0 8px;
   }
   i {
     flex: 1;
@@ -111,6 +111,16 @@ export const styles = css`
   i.on {
     background: var(--accent);
   }
+  .hit { color: var(--positive); }
+  .miss { color: var(--negative); }
+  i.hit, i.miss { background: currentColor; }
+  .score[role='status'] {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .score + h2 { margin-top: 14px; }
   h2 {
     margin: 20px 0;
     font-size: clamp(19px, 5cqi, 24px);
@@ -228,6 +238,58 @@ export const styles = css`
     flex-wrap: wrap;
     margin-top: 18px;
   }
+  .result, .schedule-title {
+    display: flex;
+    gap: 8px 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .result { margin-bottom: 12px; }
+  .grade {
+    color: var(--accent);
+    font-size: clamp(38px, 13cqi, 56px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.06em;
+  }
+  .result small, .summary, .baseline, .recall {
+    display: block;
+    margin: 3px 0 0;
+    letter-spacing: normal;
+    font-weight: 500;
+    font-size: 15px;
+    color: var(--dim);
+  }
+  .baseline { color: var(--ink); font-weight: 600; }
+  .follow { margin-top: 18px; }
+  .recall { margin: 0 0 18px; }
+  .schedule {
+    margin-top: 20px;
+    padding: 15px 16px;
+    border-radius: 14px;
+    background: var(--tint);
+  }
+  .schedule-title {
+    font-weight: 700;
+    justify-content: space-between;
+  }
+  .schedule-title span {
+    color: var(--accent);
+    font-size: 14px;
+  }
+  .schedule p.small { margin: 4px 0; }
+  .schedule button, details { margin-top: 10px; }
+  details { font-size: 14px; }
+  summary {
+    color: var(--accent);
+    font-weight: 650;
+    cursor: pointer;
+  }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--edge); }
+  li div { margin-top: 4px; }
+  li span, .correction { font-weight: 650; }
+  li time { color: var(--dim); }
   .small,
   [role='status'] {
     color: var(--dim);

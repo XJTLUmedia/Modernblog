@@ -22,7 +22,7 @@
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
-      <div><p>Quiz the whole article or choose specific sections and passages. Read the source beside each question. For subscriber posts, use the extension on the page you can already read.</p>
+      <div><p>Practice the details of an article, check each answer against the source and take a follow-up quiz on what you missed. See your score and when to review again.</p>
         <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="studio.html">Open the quiz editor →</a></div></div>
     </section>
     <section id="install" aria-labelledby="generate-title">
@@ -71,6 +71,8 @@
             </details>
           </div>
           <p class="gen-hint" id="text-policy" hidden>Text stays in this tab. Pasting generates a quiz automatically.</p>
+          <label class="remember"><input id="remember" type="checkbox" checked autocomplete="off">
+            Keep scores and review dates for new quizzes in this browser</label>
         </form>
         <div id="gen-status" role="status" aria-live="polite"></div>
         <div id="recovery" hidden>
@@ -92,7 +94,8 @@
             <div id="draft-actions">
               <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
               <small><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text when saving or editing</label></small>
-              <small>Practice stays in this tab. Drafts include only cited passages by default.</small>
+              <small id="review-policy"></small>
+              <small>Drafts include only cited passages by default.</small>
             </div>
           </div>
           <div class="paper imported-paper" id="reading-side">
@@ -106,14 +109,17 @@
       </div>
     <article id="sample-lesson" class="spread" aria-labelledby="lesson">
       <div class="paper" id="article-text">
-        <div class="eyebrow"><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
+        <div class="eyebrow" data-quiz-ignore><span class="dot"></span> Live tutorial <span class="slash">/</span> 1 min read</div>
         <h2 id="lesson">How HTTP caching works</h2>
-        <p>When you revisit a page, the browser can often skip a download. The <code>Cache-Control</code> header tells it when that’s safe.</p>
+        <p>The <code>Cache-Control</code> response header specifies the rules for storing and reusing a response. A server uses the <code>private</code> directive to keep personalized responses out of shared caches.</p>
         <h3>Freshness</h3>
         <p>A response with <code>max-age=60</code> is fresh while its age is under 60 seconds. If it arrives with age zero, the browser can normally reuse it for the next minute.</p>
-        <h3>Storage and validation</h3>
-        <p>With <code>no-cache</code>, the browser may keep a copy but must validate it before reuse. By contrast, <code>no-store</code> tells the cache to avoid storing the response.</p>
-        <p>The browser can send an identifier called an <code>ETag</code> back in an <code>If-None-Match</code> header. If the version still matches, the server can reply with <code>304 Not Modified</code> and no body.</p>
+        <h3>Storage rules</h3>
+        <p>With <code>no-cache</code>, the browser may keep a copy but must validate it before reuse. With <code>no-store</code>, the browser must avoid storing the response.</p>
+        <h3>Checking a saved copy</h3>
+        <p>The browser uses a conditional GET request to check whether a saved copy is still current. The browser can send an identifier called an <code>ETag</code> back in an <code>If-None-Match</code> header.</p>
+        <h3>Reading the reply</h3>
+        <p>If the version still matches, the server can reply with <code>304 Not Modified</code> and no body. If the version has changed, the server can reply with <code>200 OK</code> and the updated body.</p>
         <a class="ref" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching">Further reading on MDN ↗</a>
       </div>
       <div class="demo">
@@ -123,7 +129,7 @@
         </div>
         <div id="practice"><modern-quiz-auto theme="light" data-source="#article-text" data-id="modernblog-auto-cache"></modern-quiz-auto></div>
         <noscript>Enable JavaScript to generate questions from this lesson.</noscript>
-        <small>Progress stays in this browser. No sign-in or API key.</small>
+        <small>Scores and spaced reviews stay in this browser. No sign-in or API key.</small>
         <small><a class="textlink" id="edit-quiz" href="studio.html?tutorial=auto">Edit these questions →</a></small>
       </div>
     </article>

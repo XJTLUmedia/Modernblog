@@ -1,12 +1,26 @@
 # ModernBlog learning widget
 
-Decision and implementation plan · updated 27 December 2026
+Decision and implementation plan · updated 28 December 2026
 
 ## Product decision
 
 Serve authors who already publish technical tutorials in Markdown. Give them a way to check what readers remember without migrating their sites or asking readers for credentials. A reader should be able to read the whole article, make a choice, see a correction, locate the evidence, and revisit missed questions. A publisher should be able to inspect every claim before publishing.
 
 Early feedback raised four problems. Migrating a blog is costly, readers do not want API keys, incorrect answers can teach mistakes and readers forget details over time. Judge the design by whether publishers can deploy it successfully and readers can verify the answers.
+
+## Detailed questions and review in 1.4
+
+The [relationship extractor](../widget/details.ts) reuses [Compromise](https://github.com/spencermountain/compromise) tags and verb roots. It looks for explicit conditions, time order, reasons, actions and purposes. The generator pairs details of the same kind from different statements, rejects known ambiguous prompts and can ask the reverse question after a miss. For a supported numeric bound it computes nearby values and checks whether equality qualifies. It keeps a single source quote for both prompts.
+
+[Heilman and Smith](https://aclanthology.org/N10-1086/) motivate producing several candidates before ranking. [Desai et al.](https://aclanthology.org/W18-3701/) examine discourse relationships in comprehension questions. [Pedagogical content selection](https://arxiv.org/abs/2110.04123) and [diverse selection](https://aclanthology.org/2023.eacl-srw.13/) inform filtering. We use [Wink's Jaccard distance](https://github.com/winkjs/wink-distance) on content words alongside section and question-type coverage. The cutoffs and weights are engineering choices. Word overlap can miss paraphrases or hide distinct related statements.
+
+The [reader](../widget/reader.ts) separates round scores from first attempts. A wrong answer adds one item to a focused follow-up quiz. Both prompts update one [FSRS card](../widget/progress.ts). [Research on feedback](https://pubmed.ncbi.nlm.nih.gov/18491500/) supports correcting errors after multiple-choice questions. The [SSRN study of retrieval between reading blocks](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4952927) concerns a different setting. Neither study establishes a learning benefit for this particular generator.
+
+### Local verification on 28 December 2026
+
+With up to five questions requested per document, the local generator returned 48 questions across ten articles. All 48 quotations occurred in exactly one source block. Of these questions, 38 had no blank to fill and 31 included a second prompt. The rest use recall before showing the original choices on a retry. The sample covered MDN on [Promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise), [HTTP caching](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching), [the cascade](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Introduction) and [closures](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures), React on [component design](https://react.dev/learn/thinking-in-react) and [state](https://react.dev/learn/state-as-a-snapshot), Kubernetes on [core concepts](https://kubernetes.io/docs/concepts/overview/) and [services](https://kubernetes.io/docs/concepts/services-networking/service/), and the Rust book on [ownership](https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html) and [borrowing](https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html).
+
+These are checks of structure and source matching on the Markdown versions. The articles also informed tuning. The counts do not measure semantic accuracy. Distractors can still be weak, especially for code identifiers. The caching tutorial's five automatic questions all had separate follow-ups. Local Chromium and WebKit runs checked scores, follow-ups, persistence, passage navigation and due reviews using an advanced browser clock.
 
 ## Article coverage and passage selection in 1.3
 
@@ -40,7 +54,7 @@ The first version still required authors to write or import every quiz. Version 
 1. The [generator](../widget/generator.ts) accepts a link, a paste, a file or an extension draft. A new request cancels the prior one. It renders the extracted article beside temporary practice questions and keeps the publisher installation at [the embed section](https://xjtlumedia.github.io/Modernblog/#embed).
 2. The [URL importer](../widget/web-article.ts) resolves public source APIs before general cross-origin requests. Optional [Jina Reader](https://github.com/jina-ai/reader) retrieval requires an explicit choice. Keep queries and private links out of this service. The extension remains a separate option for pages the user has open.
 3. [Extraction](../widget/import-article.ts) uses [parse5](https://github.com/inikulin/parse5) and Mozilla Readability. Rebuild a detached document with structural tags only, discard page scripts and resource URLs, and display the resulting prose as text. Parse Markdown tables with [micromark](https://github.com/micromark/micromark-extension-gfm-table) so table rows never become questions.
-4. Reuse the question generator, answer validation and passage lookup. Use temporary progress for imported material. On request, [transfer a draft](../widget/save-draft.ts) to the editor through a short-lived same-origin [BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) or a user-saved file.
+4. Reuse the question generator, answer validation and passage lookup. Store only review metadata for imports unless the user chooses a temporary session. On request, [transfer a draft](../widget/save-draft.ts) to the editor through a short-lived same-origin [BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) or a user-saved file.
 5. Check real article imports, opt-in boundaries, source navigation, cancellation, mobile layout, offline review and export. Publish the static assets through the Pages branch. Keep store distribution and promotion separate from the website update.
 
 ## Evidence and reuse decisions

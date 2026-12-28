@@ -6,20 +6,19 @@ import { checkSources, draftPrompt, markdownBlocks, plainBlocks } from './markdo
 import { generateQuiz, type Block } from './generate'
 import { selectedBlocks, type Scope } from './source'
 import { draftBlocks, draftLimit } from './save-draft'
-import { embed, parseQuiz, type Question, type Quiz } from './model'
+import { embed, parseQuiz, type Exercise, type Question, type Quiz } from './model'
 
 const root = document.querySelector<HTMLElement>('#editor')!
 // crypto.randomUUID is unavailable on some HTTP intranets.
 const freshId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(16).padStart(2, '0')).join('')
-const fresh = (): Question => ({
-  id: 'q-' + freshId(),
+const emptyExercise = (): Exercise => ({
   prompt: '',
   choices: ['', '', ''],
   answer: -1,
-  quote: '',
   explanation: '',
 })
+const fresh = (): Question => ({ id: 'q-' + freshId(), ...emptyExercise(), quote: '' })
 let quiz: Quiz = { version: 1, title: 'Quick check', id: 'quiz-' + freshId(), questions: [fresh()] }
 let article = ''
 let paragraphs: string[] = []
@@ -27,7 +26,7 @@ let blocks: Block[] = []
 let scope: Scope = {}
 let sourceMode: 'article' | 'snapshot' = 'article'
 const hasDraft = () =>
-  quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean))
+  quiz.questions.some((q) => q.prompt || q.quote || q.explanation || q.choices.some(Boolean) || q.followUp)
 let articleError = ''
 let prompt = ''
 let pasted = ''
@@ -91,7 +90,7 @@ function generateLocal(next: Scope = scope) {
     prompt = draftPrompt(source, scope.count)
     selected = 0
     changed()
-    notify('Draft ready. Check each answer and its supporting passage.')
+    notify('Draft ready. Check the questions and follow-ups against their supporting passages.')
     return true
   } catch (error) {
     notify((error as Error).message)
@@ -181,6 +180,42 @@ function save(text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)
 }
 
+function editExercise(item: Exercise, followUp = false) {
+  const prefix = followUp ? 'follow-' : ''
+  const name = followUp ? 'Follow-up ' : ''
+  return html`
+    <label for=${prefix + 'prompt'}>${followUp ? 'Follow-up question' : 'Question ' + (selected + 1)}</label>
+    <textarea id=${prefix + 'prompt'} rows="2" maxlength="500"
+      .value=${live(item.prompt)}
+      @input=${(e: Event) => { item.prompt = value(e); changed() }}></textarea>
+    <div class="label">Choices <span>· select the correct answer</span></div>
+    ${item.choices.map((choice, i) => html`<div class="options">
+      <input type="radio" name=${prefix + 'answer'}
+        aria-label=${name + 'Mark choice ' + (i + 1) + ' correct'}
+        .checked=${live(item.answer === i)}
+        @change=${() => { item.answer = i; changed() }} />
+      <input maxlength="320" aria-label=${name + 'Choice ' + (i + 1)} placeholder=${'Choice ' + (i + 1)}
+        .value=${live(choice)}
+        @input=${(e: Event) => { item.choices[i] = value(e); changed() }} />
+      ${item.choices.length > 2 ? html`<button aria-label=${name + 'Remove choice ' + (i + 1)}
+        @click=${() => {
+          item.choices.splice(i, 1)
+          if (item.answer === i) item.answer = -1
+          else if (item.answer > i) item.answer--
+          changed()
+        }}>×</button>` : nothing}
+    </div>`)}
+    ${item.choices.length < 6 ? html`<button @click=${() => {
+      item.choices.push('')
+      changed()
+    }}>+ Choice</button>` : nothing}
+    <label for=${prefix + 'why'}>Explain the ${followUp ? 'follow-up ' : ''}answer</label>
+    <textarea id=${prefix + 'why'} rows="3" maxlength="900"
+      .value=${live(item.explanation)}
+      @input=${(e: Event) => { item.explanation = value(e); changed() }}></textarea>
+  `
+}
+
 function draw() {
   const q = quiz.questions[selected]
   let checked: Quiz | undefined
@@ -199,6 +234,10 @@ function draw() {
         throw new Error(
           'Complete question ' + (i + 1) + ', including a correct choice, explanation and quote.',
         )
+      const follow = item.followUp
+      if (follow && (!follow.prompt.trim() || !follow.explanation.trim() ||
+        follow.choices.some(choice => !choice.trim()) || follow.answer < 0))
+        throw new Error('Complete or remove the follow-up for question ' + (i + 1) + '.')
     }
     checked = checkSources(parseQuiz(JSON.stringify(quiz)), paragraphs)
   } catch (e) {
@@ -329,81 +368,26 @@ function draw() {
                     changed()
                   }}
                 ></textarea>
-                <label for="prompt">Question ${selected + 1}</label>
-                <textarea
-                  id="prompt"
-                  rows="2"
-                  maxlength="500"
-                  .value=${live(q.prompt)}
-                  @input=${(e: Event) => {
-                    q.prompt = value(e)
-                    changed()
-                  }}
-                ></textarea>
-                <div class="label">Choices <span>· select the correct answer</span></div>
-                ${q.choices.map(
-                  (choice, i) =>
-                    html`<div class="options">
-                      <input
-                        type="radio"
-                        name="answer"
-                        aria-label=${'Mark choice ' + (i + 1) + ' correct'}
-                        .checked=${live(q.answer === i)}
-                        @change=${() => {
-                          q.answer = i
-                          changed()
-                        }}
-                      />
-                      <input
-                        maxlength="320"
-                        aria-label=${'Choice ' + (i + 1)}
-                        placeholder=${'Choice ' + (i + 1)}
-                        .value=${live(choice)}
-                        @input=${(e: Event) => {
-                          q.choices[i] = value(e)
-                          changed()
-                        }}
-                      />
-                      ${
-                        q.choices.length > 2
-                          ? html`<button
-                              aria-label=${'Remove choice ' + (i + 1)}
-                              @click=${() => {
-                                q.choices.splice(i, 1)
-                                if (q.answer === i) q.answer = -1
-                                else if (q.answer > i) q.answer--
-                                changed()
-                              }}
-                            >
-                              ×
-                            </button>`
-                          : nothing
-                      }
-                    </div>`,
-                )}
-                ${
-                  q.choices.length < 6
-                    ? html`<button
-                        @click=${() => {
-                          q.choices.push('')
-                          changed()
-                        }}
-                      >
-                        + Choice
-                      </button>`
-                    : nothing
-                }
-                <label for="why">Explain the answer</label>
-                <textarea
-                  id="why"
-                  rows="3"
-                  maxlength="900"
-                  .value=${live(q.explanation)}
-                  @input=${(e: Event) => {
-                    q.explanation = value(e)
-                    changed()
-                  }}
-                ></textarea>
+                ${editExercise(q)}
+                <div class="followup">
+                  ${q.followUp ? html`
+                    <h3>Follow-up quiz</h3>
+                    <small>Ask about the same quote from another angle. This appears after a missed answer.</small>
+                    ${editExercise(q.followUp, true)}
+                    <div class="row"><button @click=${() => {
+                      if (!confirm('Remove this follow-up question?')) return
+                      delete q.followUp
+                      changed()
+                    }}>Remove follow-up</button></div>
+                  ` : html`
+                    <div class="row"><button @click=${() => {
+                      q.followUp = emptyExercise()
+                      changed()
+                      root.querySelector<HTMLTextAreaElement>('#follow-prompt')?.focus()
+                    }}>+ Follow-up question</button></div>
+                    <small>Without a second prompt, readers retry this question with choices hidden at first.</small>
+                  `}
+                </div>
                 ${
                   quiz.questions.length > 1
                     ? html`<div class="row">
@@ -448,7 +432,7 @@ function draw() {
                         draw()
                       }}
                     />
-                    I checked every answer, explanation and quote against the article.</label
+                    I checked every question, follow-up, answer and quote against the article.</label
                   >`
             }
             ${

@@ -6,7 +6,7 @@ Extract the widget ZIP before opening `index.html`. The tutorial, both quiz mode
 
 ## Choose what to quiz
 
-Version 1.3 opens a quiz using the whole readable article. The summary shows the number of selected passages and how many the questions cite. A short quiz can cover several parts of a long reading without quoting every paragraph.
+The quiz starts with the whole readable article. The summary shows the number of selected passages and how many the questions cite. A short quiz can cover several parts of a long reading without quoting every paragraph.
 
 1. Open **Choose passages** above the questions. In the editor the same control appears beneath the source text.
 2. Choose **Only** beside a heading, combine sections with their checkboxes, or expand a heading and check individual paragraphs. **Clear** starts an empty selection. On longer readings the search field filters headings and text. While searching, **Only** selects the matches in that group. A question number beside a passage marks an existing citation.
@@ -38,7 +38,17 @@ URL imports contact the source or its public content provider without sending si
 
 **Already reading a page?** Click the [extension](#browser-extension) on the open article. It works with the visible text, including on many sites that block cross-site imports. Use **Save draft with source passages** there and **Open file** in the generator. You can also open your own HTML, text or Markdown file, or paste the article. Files and pasted text are processed locally. The page accepts files up to 2 MiB and Markdown or plain text up to 500,000 characters.
 
-**Keep the result.** Imported quizzes use temporary practice sessions. **Edit this quiz** transfers the draft to another tab on the same site. **Save draft** saves it to JSON. Both include questions and cited passages by default. Check **Include all selected text** first to retain the other chosen paragraphs and headings for later practice. The draft's `coverage` field records the selection size and one-based cited positions within it. The generator and editor accept draft files up to 8 MiB, including older drafts without coverage information. Protect saved files and respect the source’s permissions before sharing.
+**Keep the result.** Reopen a saved draft or generate the same questions in this browser to restore your scores and review dates. Turn off **Keep scores and review dates** before importing for a temporary session. The schedule uses a label derived from the questions. It cannot restore the article text. Changing the generated questions starts a separate imported session.
+
+**Edit this quiz** transfers the draft to another tab on the same site. **Save draft** saves it to JSON. Both include questions, follow-ups and cited passages by default. Check **Include all selected text** first to retain the other chosen paragraphs and headings for later practice. The draft's `coverage` field records the selection size and one-based cited positions within it. The generator and editor accept draft files up to 8 MiB, including older drafts without coverage information. Protect saved files and respect the source’s permissions before sharing.
+
+## Scores and spaced review
+
+The running score counts checked answers in the current round. **See results** shows the percentage and number correct. The **First attempts** score keeps the first recorded result for each question you have answered. Correcting a mistake leaves that score unchanged.
+
+Choose **Follow-up quiz** to practice only questions whose latest answer was wrong. A second prompt can ask about another aspect of the same evidence. With no second prompt, try to recall the answer before choosing **Show choices**. A correct answer removes the item from the missed list.
+
+Open **Review schedule** to see each item's last outcome and due date. **Review due** starts with the oldest due items. **Practice all** starts a full round at any time. Each check updates the same FSRS card for the question, including checks in follow-up rounds.
 
 The importer belongs to the generator page. The one-script embed and the extension do not send the article to a reader service.
 
@@ -68,7 +78,7 @@ For a specific placement, include the automatic script and place a `<modern-quiz
 
 **What it reads.** The detector prefers an article or a main reading region. It filters hidden content and common navigation, comments, forms, footers, sidebars and code blocks. It can use Readability on a detached, text-only copy. Plain pages can supply prose even without an article tag. An explicit publisher selector or a supported discussion post limits the source to that region. Dynamic layouts and unusual markup can defeat these heuristics. ModernBlog reads the current document. It does not crawl linked pages, extract text from images, access other tabs or reach into iframes. Automatic generation is tuned for English prose.
 
-**How it asks.** The browser ranks terms in consecutive batches of eligible sentences across the selection. It reserves places for different sections when possible, otherwise distributing questions over the length of the reading. A sentence needs a unique source in the original reading. Boilerplate, fragments, overly long sentences and repeated quotes can be ineligible. A local English parser helps find noun phrases. No remote quiz-generation endpoint is involved. Wording and alternatives can be weak. Review important material before publishing.
+**How it asks.** A local English parser looks for explicit conditions, reasons, actions and definitions. The generator favors different relationships and parts of the reading, filters similar sentences, and pairs alternative answers of the same kind where possible. For supported limits it computes nearby values to check the boundary. Questions need a unique quotation in the original reading. Term completion is a fallback. Review each prompt and its alternatives before publishing.
 
 **Reviewed release.** Save a draft from a private preview with `data-review` or from the extension. Open the JSON file in the [editor](https://xjtlumedia.github.io/Modernblog/studio.html). The saved draft includes supporting paragraphs. Check the original article as well, correct each choice and explanation, approve, then copy the HTML. Remove the automatic placement on that article. The automatic script already registers the reader, so omit the second script if the site layout already loads it.
 
@@ -114,7 +124,7 @@ The editor's hosted snippet uses a script that can change with future releases. 
 
 **Passage matching.** The source is visible text, with whitespace collapsed. Use one distinctive section of a paragraph and leave out headings, code blocks, images and HTML markup. The reader searches rendered paragraphs, list items and block quotes in the enclosing article, main region or page. Keep the widget and the article in the same document. If an edit breaks a match or creates multiple matches, feedback still contains the quote and reports the problem. Review quotes again when publishing changes.
 
-**Retention.** Each quiz uses one key named `modernblog:1:<quiz-id>` on the host origin. Version 1.1 stores short change labels, the last result and FSRS cards. Older records can contain question text until a new answer is saved or the history is cleared. It stores no user identity or free-text answers. Changed questions lose their old schedule. FSRS uses Again for an incorrect answer and Good for a correct one. The next review appears on the results screen and when returning to the article. There are no notification permissions or cross-device sync. Private browsing and clearing site data can remove history.
+**Retention.** Each quiz uses one key named `modernblog:1:<quiz-id>` on the host origin. The reader stores change labels, the first and latest outcomes, a follow-up flag and FSRS cards. Older records with several attempts may lack a first result and are omitted from the first-attempt score. Changed questions lose their old schedule. FSRS uses Again for an incorrect answer and Good for a correct one. No notifications or cross-device sync are required. **Reset progress** clears the current quiz. Private browsing and clearing site data can remove history.
 
 ## Author CLI
 
@@ -137,6 +147,8 @@ Review the output in the editor or your normal code review before approving. To 
 ## Data contract
 
 The [reader schema](../widget/model.ts) is authoritative. The [live lesson data](../widget/site/cache.json) is a published quiz. Keep version 1, an ID and a title of 1–120 characters. Each quiz contains 1–25 questions. Each has a distinct ID, a prompt of up to 500 characters, 2–6 distinct choices up to 320 characters each, a zero-based integer answer index, an explanation of up to 900 characters and a 10–800 character source quote. IDs start with an ASCII letter or digit and permit letters, numbers, underscores and hyphens, up to 80 characters. Extra fields are rejected.
+
+Each question may include one optional `followUp` object with its own `prompt`, `choices`, `answer` and `explanation` under the same limits. It uses the parent question's ID and quote. Its prompt must differ from the main prompt. Use the 1.4 reader or later for drafts containing follow-ups. Older strict readers reject the additional field. The new reader also accepts earlier quizzes.
 
 ## Release procedure
 

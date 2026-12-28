@@ -3,11 +3,17 @@ import { label } from './identity'
 import { type Quiz, type Question } from './model'
 
 const scheduler = fsrs({ enable_fuzz: false })
-type RecordItem = { fingerprint: string; correct: boolean; card: Card }
+type RecordItem = {
+  fingerprint: string
+  correct: boolean
+  firstCorrect?: boolean
+  usedFollowUp: boolean
+  card: Card
+}
 
 function restore(row: unknown, question: Question): RecordItem | undefined {
   if (!row || typeof row !== 'object') return
-  const { correct, fingerprint, card } = row as RecordItem
+  const { correct, fingerprint, card, firstCorrect, usedFollowUp } = row as RecordItem
   if (typeof correct !== 'boolean' || !card || typeof card !== 'object') return
   const serialized = JSON.stringify(question)
   const key = label(serialized)
@@ -27,6 +33,9 @@ function restore(row: unknown, question: Question): RecordItem | undefined {
   return {
     fingerprint: key,
     correct,
+    // Older multi-attempt records did not retain the initial outcome.
+    firstCorrect: typeof firstCorrect === 'boolean' ? firstCorrect : reps === 1 ? correct : undefined,
+    usedFollowUp: usedFollowUp === true,
     card: { due, last_review, state, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses },
   }
 }
@@ -66,18 +75,24 @@ export class Progress {
   get count() {
     return this.entries.size
   }
+  get firstScore() {
+    const known = [...this.entries.values()].filter(item => item.firstCorrect !== undefined)
+    return { correct: known.filter(item => item.firstCorrect).length, total: known.length }
+  }
+  usedFollowUp(q: Question) {
+    return this.entries.get(q.id)?.usedFollowUp === true
+  }
   missed(q: Question) {
     return this.entries.get(q.id)?.correct === false
   }
   seen(q: Question) {
     return this.entries.has(q.id)
   }
-  due(q: Question) {
-    const card = this.entries.get(q.id)?.card
-    return !!card && card.due.valueOf() <= Date.now()
+  dueAt(q: Question) {
+    return this.entries.get(q.id)?.card.due
   }
-  get next() {
-    const times = Array.from(this.entries.values(), (item) => item.card.due.valueOf())
+  nextAfter(now: number) {
+    const times = Array.from(this.entries.values(), (item) => item.card.due.valueOf()).filter(t => t > now)
     return times.length ? new Date(Math.min(...times)) : null
   }
 
@@ -108,19 +123,22 @@ export class Progress {
     run()
   }
 
-  record(q: Question, correct: boolean) {
+  record(q: Question, correct: boolean, usedFollowUp = false) {
     return this.change(() => {
       this.sync()
-      const previous = this.entries.get(q.id)?.card
+      const previous = this.entries.get(q.id)
       const now = new Date()
       const grade = correct ? Rating.Good : Rating.Again
       let card: Card
       try {
-        card = scheduler.next(previous ?? createEmptyCard(now), now, grade).card
+        card = scheduler.next(previous?.card ?? createEmptyCard(now), now, grade).card
       } catch {
         card = scheduler.next(createEmptyCard(now), now, grade).card
       }
-      this.entries.set(q.id, { fingerprint: label(JSON.stringify(q)), correct, card })
+      this.entries.set(q.id, {
+        fingerprint: label(JSON.stringify(q)), correct, card, usedFollowUp,
+        firstCorrect: previous ? previous.firstCorrect : correct,
+      })
       if (this.persistent) {
         try {
           localStorage.setItem(this.key, JSON.stringify(Object.fromEntries(this.entries)))

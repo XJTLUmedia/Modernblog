@@ -4,7 +4,7 @@
 
 ModernBlog turns an article into a short quiz in your browser. Check an answer and choose **Find in article** to highlight the sentence behind it. You can revisit missed questions with spaced review. No signup or API key is required.
 
-**New in 1.3.0** · The first quiz considers the whole readable article. Open **Choose passages** to search by heading or text, check individual paragraphs, or use **Only** beside a section. Choose **Uncited only** to practice material the current quiz missed.
+**In 1.4.0** · Practice conditions, causes, purposes and numerical limits. See your score as you go, take a **Follow-up quiz** on missed questions and open **Review schedule** to see when each question returns. First-attempt scores stay separate from retries.
 
 [![A graded CSS selector question on the left and the matching paragraph highlighted in the article on the right](docs/side-by-side.png)](https://xjtlumedia.github.io/Modernblog/#install)
 
@@ -35,15 +35,21 @@ Put this line in your article layout once. You do not need to write questions or
 | Host everything yourself | [Download the automatic script](https://xjtlumedia.github.io/Modernblog/modern-quiz-auto.js) or [the full static site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip). |
 | Use a browser bundler | [Build the package](#build-from-source) with `npm run widget:pack`, install the generated tarball in your app and import `modernblog-quiz/auto` from your browser entry point. |
 
+## Practice and review
+
+Open **Choose passages** to focus on a section or pick **Uncited only** for material the current quiz missed. After grading a question, **Find in article** takes you to the supporting text. Missed questions get a different prompt when one is available. Otherwise, try recalling the answer before revealing the choices.
+
+Scores and review dates stay in this browser. Reopen the same article or saved draft to resume. On the generator page, turn off **Keep scores and review dates** before importing for a temporary session. **Reset progress** removes the current quiz's history.
+
 ## How it works
 
-The generator uses visible paragraphs, emphasized terms, inline code, [Compromise](https://github.com/spencermountain/compromise) for English noun phrases and [YAKE keyword ranking](https://doi.org/10.1016/j.ins.2019.09.013). On unmarked publisher pages it can use [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. Questions spread across headings or consecutive parts of the reading. Correct answers, alternatives and explanations use the chosen passages. A question must match one source paragraph.
+The generator uses [Compromise](https://github.com/spencermountain/compromise) to identify English subjects, verbs and noun phrases. It looks for explicit relationships, pairs comparable choices from the selection, and can ask readers to apply a numerical limit to nearby values. [Wink](https://github.com/winkjs/wink-distance) helps filter similar sentences. [YAKE](https://doi.org/10.1016/j.ins.2019.09.013), emphasized terms and inline code supply additional candidates. On unmarked publisher pages it can use [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. Each question and its follow-up share one quotation from a unique paragraph.
 
-The automatic bundle is about **183 KiB gzipped**, including the language parser, reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. Text processing stays on the device. Readers can check the original passage, revisit missed questions or clear their progress. Schedules are local to the current site and browser.
+The automatic bundle is about **190 KiB gzipped**, including the language parser, reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. Generation runs on the device without model downloads, API keys or generation requests.
 
-Automatic questions work best on prose with distinct technical terms. Short pages, ambiguous feeds and code-only material can yield no quiz. Wording and alternatives can be weak. Check important material in the editor. Answer keys ship with the page, so use this for practice.
+Automatic questions work best on English prose that explains how things work. The rules can miss context or suggest ambiguous choices. The generator can fall back to term completion, return fewer questions, or skip a page with too little usable prose. Review important material in the editor. Answer keys ship with the page, so use this for practice.
 
-For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 25 KiB gzipped. The editor supports manual questions, local drafts and optional AI-assisted drafts.
+For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 27 KiB gzipped. The editor supports manual questions, follow-ups, local drafts and optional AI-assisted drafts.
 
 [Publishing guide](docs/publishing.md) · [Research and implementation plan](docs/learning-widget-plan.md) · [Live editor with generated questions](https://xjtlumedia.github.io/Modernblog/studio.html?tutorial=auto)
 

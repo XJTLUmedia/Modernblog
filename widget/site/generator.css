@@ -44,6 +44,8 @@
 #link-policy { align-items: flex-start; flex-wrap: nowrap; gap: 8px; width: fit-content; cursor: pointer; }
 #link-policy input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
 .gen-hint { margin-top: 12px; }
+.remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); cursor: pointer; width: fit-content; margin-top: 12px; }
+.remember input { flex: none; accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .gen-help { margin-top: 10px; color: var(--dim); font-size: 13px; max-width: 78ch; }
 .gen-help summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content; }
 .gen-help p { margin-top: 8px; }

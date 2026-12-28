@@ -2,7 +2,8 @@ import { label } from './identity'
 import nlp from 'compromise/two'
 import { extractKeywords } from 'yake-ts'
 import { STOPWORDS } from 'yake-ts/stopwords/en'
-import { normalize, parseQuiz, type Question, type Quiz } from './model'
+import { normalize, parseQuiz, type Exercise, type Question, type Quiz } from './model'
+import { analyze, exercise, keywords, pairedQuestions, ruleQuestion, similarity, type Detail, type Span } from './details'
 import { questionCount, selectedBlocks, sourceBlocks, type Block, type Scope } from './source'
 
 export type { Block } from './source'
@@ -11,8 +12,7 @@ type Candidate = {
   type: 'marked' | 'name' | 'phrase' | 'word'
   score: number
 }
-type Span = { sentence: string; block: number; context: string }
-type Pick = Span & Candidate & { prompt: string; direct: boolean }
+type Pick = Span & Candidate & { prompt: string; direct: boolean; detail?: Detail; carrier?: boolean }
 type Alternative = Candidate & { region: string }
 
 const lower = (s: string) => normalize(s).toLowerCase()
@@ -54,6 +54,7 @@ function sentences(text: string, segmenter?: Intl.Segmenter) {
 
 function usable(s: string) {
   return !boilerplate.test(s) &&
+    !/^(?:(?:fig(?:ure)?\.?|listing|table|diagram) \d|(?:first|second|third), (?:note|notice)|(?:on the (?:left|right)|one such|where they|if you look at|instead, we)\b)/i.test(s) &&
     !/^(?:authors?:|press enter or click to view|(?:this )?(?:article|section) (?:needs|requires|may require)\b|please help improve\b|citation needed\b)/i.test(s) &&
     !/^(?:last (?:modified|updated|reviewed)\b|this work (?:is|may be) in the public domain\b|text is available under the creative commons\b)/i.test(s) &&
     !/[\[【]\s*\d+(?:[-–, ]\d+)*\s*[\]】]|(?:^|\s)[…]|\.{3}|[?？:;,，、]$/u.test(s) &&
@@ -95,6 +96,7 @@ const called = /^(?:we|they|researchers|scientists|experts) call (?:this|it|that
 
 function termsFor(blocks: Block[], lines: Span[]) {
   const dict = new Map<string, Candidate>()
+  let links: ReturnType<typeof analyze> = []
   const text = lines.map((x) => x.sentence).join('\n')
   const original = text.toLowerCase()
   const put = (value: string, type: Candidate['type'], score: number) => {
@@ -139,12 +141,15 @@ function termsFor(blocks: Block[], lines: Span[]) {
     /\b(?:[A-Z]{2,}[a-z0-9]*|[A-Za-z][\w]*[.][A-Za-z][\w.-]*[\w]|[a-zA-Z]+[A-Z][a-z]+[\w]*)(?!\w)/g,
   ))
     put(name[0], 'name', 67)
+  for (const token of text.matchAll(/\b[a-zA-Z]+(?:-[\w]+)+(?:=[\w]+)?\b/g))
+    put(token[0], 'name', 64)
   // A statistically frequent pair can straddle a verb or stop mid-concept.
   // Use Compromise's local part-of-speech model to prefer whole noun phrases.
   const nouns = new Set<string>()
   const verbs = new Set<string>()
-  if (/\b(?:a|an|the|of|is|are|to|in|for|and)\b/i.test(text)) {
-    const tagged = nlp(text)
+  if (/\b(?:a|an|the|of|is|are|to|in|for|and|if|when|because|by|with|can|must|uses?|requires?)\b/i.test(text)) {
+    const tagged = nlp(text).compute('root')
+    links = analyze(lines, tagged.document)
     const modifiers = new Set<string>()
     for (const token of tagged.termList()) {
       if (token.tags?.has('Verb')) verbs.add(token.normal)
@@ -166,7 +171,9 @@ function termsFor(blocks: Block[], lines: Span[]) {
   }
   for (const block of new Set(lines.map(s => s.block))) {
     for (const hint of blocks[block].hints || []) {
-      if (/^[a-z]+$/.test(hint) && verbs.has(lower(hint)) && !nouns.has(lower(hint))) continue
+      // A named activity can be tagged as a verb even when used as a term.
+      if (/^[a-z]+$/.test(hint) && verbs.has(lower(hint)) && !nouns.has(lower(hint)) &&
+          !/\bcall the (?:act|action|process|practice) of\b/i.test(blocks[block].text)) continue
       put(hint, 'marked', 90)
     }
   }
@@ -205,7 +212,7 @@ function termsFor(blocks: Block[], lines: Span[]) {
     }
     for (const [term, n] of counts) put(term, 'word', 20 + Math.min(n, 6) * 5)
   }
-  return Array.from(dict.values()).sort((a, b) => b.score - a.score)
+  return { terms: Array.from(dict.values()).sort((a, b) => b.score - a.score), links }
 }
 
 function questionFor(line: Span, c: Candidate): Pick | null {
@@ -243,9 +250,9 @@ function questionFor(line: Span, c: Candidate): Pick | null {
   if (description && /^(?:and|or|but|is|are)\b/i.test(description)) return null
   const direct =
     !!description &&
-    description.length > 16 &&
+    description.length > 16 && description.length <= 180 && !/[;]/.test(description) &&
     (!/^ (?:is|are)\b/i.test(right) || /^(?:an?|the|when|where|what)\b/i.test(description)) &&
-    !/^(?:not|also|often|usually|sometimes|typically|used|one of|always|very|just|only|still|that|our|your|the same|a way to|itself|and|or|but|the following|part of|easy to|hard to|difficult to|to|[a-z]+ing (?:us|you|it))\b/i.test(
+    !/^(?:not|also|often|usually|sometimes|typically|used|one of|always|very|just|only|still|that|our|your|the same|a good way|a way to|itself|and|or|but|the following|part of|easy to|hard to|difficult to|to|[a-z]+ing (?:us|you|it))\b/i.test(
       description,
     )
   if (
@@ -259,35 +266,74 @@ function questionFor(line: Span, c: Candidate): Pick | null {
   const named = left.match(
     /^(The [\p{L}-]+(?: [\p{L}-]+)?) (can|must|may|should) ([a-z]+) an? ([\p{L}-]+) (?:called|named) (?:an? )?$/iu,
   )
-  const withClause = /^with $/i.test(left) && right.match(/^,\s+(.+)$/)
-  const relation =
-    named && right.trim().length > 8 && !/[,;:]/.test(right)
-      ? 'Which ' +
-        named[4] +
-        ' ' +
-        named[2] +
-        ' ' +
-        named[1].replace(/^The /, 'the ') +
-        ' ' +
-        named[3] +
-        ' ' +
-        bare(right) +
-        '?'
-      : withClause && withClause[1].length > 28 && /^(?:a |an |the )/i.test(withClause[1])
-        ? 'Which term goes with this behavior? “' + withClause[1] + '”'
-        : ''
+  const carrier = left.match(
+    /^(The [\p{L}-]+(?: [\p{L}-]+)?) (can|must|may|should) ([a-z]+) an? [\p{L}-]+ (?:called|named) ((?:an? )?[\w.-]+)( back)? in an? $/iu,
+  )
+  const container = carrier && right.match(/^ ([\p{L}-]+)\.?$/u)
+  const purpose = /^(?:choose|select|use|enable|press|run|call|install|add|set|open) $/i.test(left)
+    && right.match(/^ to ([a-z]+ .{8,110})\.?$/i)
+  // A single conditional can still support a focused question even if
+  // there is no second outcome to pair it with.
+  const conditional = left.match(
+    /^((?:If|When|Once|After|Before) (?!it |they |this |these |those )[^,;:]{6,95}), ((?:the |a |an )?[\w.-]+(?: [\w.-]+){0,3}) (uses|returns|sends|stores|checks|loads|creates|requires|removes|displays|receives|calls|generates|selects|reads|writes) (?:an? |the )?$/i,
+  )
+  const actionGoal = left.match(/^((?:The |A |An )?[\w.-]+(?: [\w.-]+){0,3}) (uses|sends|stores|checks|loads|creates|calls|selects) (?:an? |the )?$/)
+  const goal = actionGoal && right.match(/^ to ([a-z]+ [^,;:]{6,90})\.?$/)
+  const actionName = /^\.$/.test(right) && left.match(/^(?:We|They|Researchers|Scientists) call the (?:act|action|process|practice) of ([\w -]{5,100}) $/i)
+  const calledThing = /^\.$/.test(right) && left.match(/^When ([^,]{8,75}), (?:you|we) (?:will |can )?(?:first )?.{5,75} into ([\w-]+s) (?:called|named) $/i)
+  const notation = /^The $/i.test(left) && c.type === 'marked' &&
+    right.match(/^ (syntax|operator|function|method|command|option) (?:allows|lets|enables) (?:us|you) (?:to )?(.{8,120})$/i)
+  const feature = !left && c.type === 'marked' && right.match(/^ ((?:[A-Z][\w.-]+ )?(?:allows|lets|provides|supports|enables|prevents|helps) .{12,150})$/)
+  const withClause = /^(?:with|under|using) $/i.test(left) && right.match(/^,\s+(.+)$/)
+  const instruction = /^(?:by contrast, |in contrast, |the )?$/i.test(left) &&
+    right.match(/^ (tells|instructs|requires|allows|enables) ((?:a|an|the) [\w -]{2,40}) to (.{8,120})$/i)
+  const action = /^(?:the |an? )?$/i.test(left) &&
+    right.match(/^ ((?:prevents|requires|stores|controls|reduces|determines|specifies|represents|returns|protects|blocks|identifies|limits|causes|produces|manages|contains|converts|provides|performs|defines|increases|records|tracks|creates|removes|calculates|generates|sends) .{9,125})$/i)
+  let relation = ''
+  if (named && right.trim().length > 8 && !/[,;:]/.test(right))
+    relation = 'Which ' + named[4] + ' ' + named[2] + ' ' + named[1].replace(/^The /, 'the ') + ' ' + named[3] + ' ' + bare(right) + '?'
+  else if (carrier && container)
+    relation = 'In which ' + container[1] + ' ' + carrier[2] + ' ' + carrier[1].replace(/^The /, 'the ') +
+      ' ' + carrier[3] + ' ' + carrier[4] + (carrier[5] || '') + '?'
+  else if (conditional && /^(?:\.?| (?:on|in|for|from|with|as) [^,;:]{3,70}\.?)$/.test(right) &&
+    !/^(?:it|this|they|he|she|we|you|these|those)\b/i.test(conditional[2]))
+    relation = conditional[1] + ', what does ' + conditional[2] + ' ' + conditional[3].slice(0, -1) +
+      (bare(right) ? ' ' + bare(right) : '') + '?'
+  else if (goal && actionGoal && !/^(?:it|this|they|he|she|we|you|these|those)\b/i.test(actionGoal[1]))
+    relation = 'What does ' + actionGoal[1].replace(/^(?:The|An?)\b/, s => s.toLowerCase()) + ' ' +
+      actionGoal[2].slice(0, -1) + ' to ' + bare(goal[1]) + '?'
+  else if (actionName && c.type === 'marked')
+    relation = 'What is the term for ' + actionName[1] + '?'
+  else if (calledThing && c.type === 'marked')
+    relation = 'When ' + calledThing[1] + ', what are the ' + calledThing[2] + ' called?'
+  else if (notation)
+    relation = 'Which ' + notation[1] + ' lets you ' + bare(notation[2]) + '?'
+  else if (purpose)
+    relation = 'What should you ' + lower(left) + ' to ' + bare(purpose[1]) + '?'
+  else if (feature && /^[A-Z]/.test(feature[1]))
+    relation = 'Which feature does this describe? “' + feature[1] + '”'
+  else if (withClause && withClause[1].length > 20 && /^(?:a |an |the )/i.test(withClause[1]))
+    relation = withClause[1][0].toUpperCase() + withClause[1].slice(1) + ' Which setting applies?'
+  else if (instruction)
+    relation = 'What ' + instruction[1] + ' ' + instruction[2] + ' to ' + bare(instruction[3]) + '?'
+  else if (action && !/\b(?:it|this|that|them|its|these|those|above|below)\b/i.test(action[1]))
+    relation = 'What ' + bare(action[1]) + '?'
   const prompt =
     relation ||
     (direct && /^means\b/i.test(right.trim())
       ? 'Which term means “' + String(description).replace(/^that /i, '') + '”?'
       : direct
-        ? 'Which term does the article describe as “' + description + '”?'
+        ? 'Which term describes ' + description + '?'
         : 'Which term completes the passage? “' + left + '____' + right + '”')
+  if (!relation && !direct && (/^(?:it|they|this|that|these|those|he|she|if it|when it|here|as a result|for example)\b/i.test(sentence) ||
+    /\b(?:that[’']s|this|these|those|the above|the following|as shown|in this case)\b/i.test(sentence) ||
+    (!left && /^ (?:You|The|In|It|When|If|We|For) /u.test(right)) ||
+    sentence.length > 220 || (c.type === 'word' && (key.length < 5 || /(?:ing|ly|ed)$/i.test(term))))) return null
   const score =
     c.score +
     (direct ? 53 : 0) +
     (c.type === 'phrase' && term.includes(' ') ? 17 : 0) +
-    (relation ? 24 : 0) +
+    (relation ? container ? 59 : 68 : 0) +
     (line.context ? 4 : 0) +
     (sentence.length >= 55 && sentence.length < 175 ? 10 : 0) +
     (direct && /^(?:an? |the |a type of )/i.test(String(description)) ? 9 : 0) -
@@ -297,7 +343,8 @@ function questionFor(line: Span, c: Candidate): Pick | null {
       : 0) -
     (/\b(?:it|this|that|these|which)\b/i.test(right) && right.length < 38 ? 8 : 0) -
     (/(?:ing|ly|ed)$/i.test(term) && c.type === 'word' ? 13 : 0)
-  return { ...line, ...c, term, score, prompt, direct: direct || !!relation }
+  return { ...line, ...c, term, score: direct || relation ? score : Math.min(114, score),
+    prompt, direct: direct || !!relation, carrier: !!container }
 }
 
 function alternatives(candidate: Pick, region: string, terms: Alternative[], definitions: Set<string>, used: Map<string, number>) {
@@ -326,6 +373,8 @@ function alternatives(candidate: Pick, region: string, terms: Alternative[], def
     .filter((t) => {
       const term = lower(t.term)
       return (
+        (!candidate.carrier || (t.type === 'marked' || t.type === 'name') && /^[A-Z]/.test(candidate.term) === /^[A-Z]/.test(t.term)) &&
+        (!/^\d+ /.test(candidate.term) || /^\d+ /.test(t.term)) &&
         !source.includes(term) &&
         !term.includes(key) &&
         !key.includes(term) &&
@@ -365,13 +414,18 @@ export function generateQuiz(
   // Rank every stretch of the text locally. A single global keyword list can
   // crowd out an entire chapter even if all of its sentences were extracted.
   const picks: Pick[] = []
+  const facts: ReturnType<typeof analyze> = []
+  const details: Detail[] = []
   const vocabulary = new Map<string, Alternative>()
   const regionOf = (i: number) => source[i].section || String(Math.floor(3 * i / source.length))
   const batchSize = 48
   for (let i = 0; i < lines.length; i += batchSize) {
     const batch = lines.slice(i, i + batchSize)
-    const terms = termsFor(source, batch)
+    const { terms, links } = termsFor(source, batch)
+    facts.push(...links)
     for (const line of batch) {
+      const rule = ruleQuestion(line)
+      if (rule) details.push(rule)
       const text = line.sentence.toLowerCase()
       for (const term of terms) {
         const key = term.term.toLowerCase()
@@ -383,10 +437,21 @@ export function generateQuiz(
       }
     }
   }
+  const fallbacks = new Map<string, Pick[]>()
+  for (const pick of picks) {
+    const other = fallbacks.get(pick.sentence) ?? []
+    other.push(pick)
+    fallbacks.set(pick.sentence, other)
+  }
+  for (const detail of [...details, ...pairedQuestions(facts)]) {
+    const { line, main, score } = detail
+    picks.push({ ...line, score, term: main.choices[main.answer], type: 'phrase',
+      prompt: main.prompt, direct: true, detail })
+  }
   const ranked = picks.sort((a, b) => b.score - a.score || a.block - b.block)
   const terms = Array.from(vocabulary.values())
   const definitions = new Set(picks.filter((x) => x.direct).map((x) => lower(x.term)))
-  const selected: { pick: Pick; choices: string[] }[] = []
+  const selected: { pick: Pick; main: Exercise; words: Set<string> }[] = []
   const used = new Set<string>()
   const seenChoices = new Map<string, number>()
   const rejected = new Set<Pick>()
@@ -400,52 +465,78 @@ export function generateQuiz(
   // Reserve one place for each section when possible. With fewer slots or
   // no headings, spread picks across consecutive ranges of the reading.
   const regions = sections.size > 1 && sections.size <= count ? [section, band] : [band]
-  for (const region of [...regions, (p: Pick) => p.block, (p: Pick) => p.sentence]) {
+  const family = (p: Pick) => p.detail?.kind ?? (p.direct ? p.prompt.split(' ').slice(0, 2).join(' ') : 'cloze')
+  const kinds = new Map<string, number>()
+  const words = new Map<string, Set<string>>()
+  const complete = (pick: Pick): Exercise | undefined => {
+    if (pick.detail) return pick.detail.main
+    const choices = alternatives(pick, regionOf(pick.block), terms, definitions, seenChoices)
+    if (!choices.length || (choices.length < 2 && !pick.direct && pick.type !== 'marked')) return
+    const explanation = pick.direct ? pick.sentence :
+      pick.context && !selected.some((x) => x.pick.sentence === pick.context) ? pick.context :
+        'The missing wording is “' + pick.term + '”.'
+    return exercise(pick.prompt, pick.term, choices, explanation)
+  }
+  // Give strong relationships priority over filling every region with blanks.
+  // Spend the first pass on different kinds of questions, then cover gaps.
+  const rounds = [regions[0], ...regions, (p: Pick) => p.block, (p: Pick) => p.sentence]
+  for (const [pass, region] of rounds.entries()) {
     const covered = new Set(selected.map(x => region(x.pick)))
     for (const pick of ranked) {
       if (selected.length >= count) break
+      const previous = kinds.get(family(pick)) || 0
       if (rejected.has(pick) || covered.has(region(pick)) || used.has(lower(pick.term)) ||
-        selected.some(x => x.pick.sentence === pick.sentence)) continue
+        (!pass && previous) ||
+        (pass < rounds.length - 1 && previous >= Math.ceil(count / 3)) ||
+        (!pick.direct && (pass < rounds.length - 2 || previous >= Math.max(2, Math.ceil(count / 3)))) ||
+        selected.some(x => x.pick.sentence === pick.sentence || lower(x.pick.prompt) === lower(pick.prompt))) continue
       if (!unique.has(pick.sentence)) {
         const at = fullText.indexOf(pick.sentence)
         unique.set(pick.sentence, at >= 0 && fullText.indexOf(pick.sentence, at + 1) < 0)
       }
       if (!unique.get(pick.sentence)) continue
-      const choices = alternatives(pick, regionOf(pick.block), terms, definitions, seenChoices)
-      if (!choices.length || (choices.length < 2 && !pick.direct && pick.type !== 'marked')) {
+      const content = words.get(pick.sentence) ?? keywords(pick.sentence)
+      words.set(pick.sentence, content)
+      if (selected.some(x => similarity(x.words, content) >= 0.65)) continue
+      const main = complete(pick)
+      if (!main) {
         rejected.add(pick)
         continue
       }
+      // A two-way matching pair should not give away its own answer on
+      // the next question. Keep the inverse for follow-up practice.
+      if (pick.detail && selected.some(x => x.pick.detail?.kind === pick.detail?.kind &&
+        main.choices.length === x.main.choices.length && main.choices.every(t => x.main.choices.includes(t)))) continue
       covered.add(region(pick))
       used.add(lower(pick.term))
-      for (const term of [...choices, pick.term]) {
+      kinds.set(family(pick), previous + 1)
+      for (const term of main.choices) {
         const key = lower(term)
         seenChoices.set(key, (seenChoices.get(key) || 0) + 1)
       }
-      selected.push({ pick, choices })
+      selected.push({ pick, main, words: content })
     }
   }
   if (!selected.length)
     throw new Error(
       'No reliable questions found. Choose more passages with distinct sentences and concepts.',
     )
-  const base = parseInt(label(selected[0].pick.sentence), 36) % 3
   const questions: Question[] = selected
     .sort((a, b) => a.pick.block - b.pick.block)
-    .map(({ pick, choices }, i) => {
-      const answer = (i + base) % (choices.length + 1)
-      choices.splice(answer, 0, pick.term)
-      return {
-        id: 'q-' + label(pick.sentence),
-        prompt: pick.prompt,
-        choices,
-        answer,
-        explanation:
-          pick.context && !selected.some((x) => x.pick.sentence === pick.context)
-            ? pick.context
-            : (pick.direct ? 'The passage uses the term “' : 'The missing wording is “') + pick.term + '”.',
-        quote: pick.sentence,
+    .map(({ pick, main }) => {
+      let followUp = pick.detail?.followUp
+      if (!followUp) {
+        const other = (fallbacks.get(pick.sentence) ?? [])
+          .filter(p => p.prompt !== main.prompt && !lower(p.term).includes(lower(pick.term)) &&
+            !lower(pick.term).includes(lower(p.term)) &&
+            (p.direct || (pick.direct && (p.type === 'marked' || p.type === 'name' || p.type === 'phrase'))))
+          .sort((a, b) => b.score - a.score)
+        for (const candidate of other) {
+          followUp = complete(candidate)
+          if (followUp) break
+        }
       }
+      return { id: 'q-' + label(pick.sentence), ...main, quote: pick.sentence, followUp }
     })
   return checkSources(
     parseQuiz(

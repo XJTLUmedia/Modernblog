@@ -6,20 +6,36 @@ export const normalize = (value: string) => value.replace(/[\u00ad\u200b]/gu, ''
 const text = (limit: number) => v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(limit))
 const id = v.pipe(text(80), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/))
 
+const exercise = {
+  prompt: text(500),
+  choices: v.pipe(v.array(text(320)), v.minLength(2), v.maxLength(6)),
+  answer: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  explanation: text(900),
+}
+const exerciseSchema = v.strictObject(exercise)
+export type Exercise = v.InferOutput<typeof exerciseSchema>
+const hasAnswer = (q: Exercise) => q.answer < q.choices.length
+const distinct = (q: Exercise) =>
+  new Set(q.choices.map((c) => normalize(c).toLowerCase())).size === q.choices.length
+
+// A second way to ask about the same evidence. It cannot supply another quote,
+// create a new review card, or nest more exercises.
+const followUp = v.pipe(
+  exerciseSchema,
+  v.check(hasAnswer, 'Select a follow-up answer from the available choices.'),
+  v.check(distinct, 'Follow-up choices must be distinct.'),
+)
 export const questionSchema = v.pipe(
   v.strictObject({
     id,
-    prompt: text(500),
-    choices: v.pipe(v.array(text(320)), v.minLength(2), v.maxLength(6)),
-    answer: v.pipe(v.number(), v.integer(), v.minValue(0)),
-    explanation: text(900),
+    ...exercise,
     quote: v.pipe(text(800), v.minLength(10)),
+    followUp: v.optional(followUp),
   }),
-  v.check((q) => q.answer < q.choices.length, 'Select an answer from the available choices.'),
-  v.check(
-    (q) => new Set(q.choices.map((c) => normalize(c).toLowerCase())).size === q.choices.length,
-    'Choices must be distinct.',
-  ),
+  v.check((q) => hasAnswer(q), 'Select an answer from the available choices.'),
+  v.check((q) => distinct(q), 'Choices must be distinct.'),
+  v.check((q) => !q.followUp || normalize(q.prompt).toLowerCase() !== normalize(q.followUp.prompt).toLowerCase(),
+    'Ask a different question in the follow-up.'),
 )
 
 const quizSchema = v.pipe(

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ModernBlog · Quiz this article",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Quiz a whole article or choose sections and passages. Read side by side and find the source of each answer.",
   "homepage_url": "https://xjtlumedia.github.io/Modernblog/",
   "minimum_chrome_version": "102",

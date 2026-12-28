@@ -71,6 +71,18 @@ async function zipFiles(dir, files, dest) {
   await writeFile(dest, zipSync(inputs, { level: 9 }))
 }
 await zipFiles(toolbar, [...extensionFiles, 'quiz-page.js', 'capture.js', 'study.js'], path.join(output, 'modernblog-extension.zip'))
+// Load PDF.js only on file import. The classic bundles also work from the
+// extracted offline ZIP where browsers usually disallow local module workers.
+for (const entry of ['pdf', 'pdf.worker']) {
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['node_modules/pdfjs-dist/legacy/build/' + entry + '.mjs'],
+    outfile: path.join(output, entry + '.js'),
+    format: 'iife', target: 'es2022', minify: true, legalComments: 'inline',
+    define: { 'import.meta.url': '""' },
+  })
+}
+all.set('node_modules/pdfjs-dist', await textFile(path.join(root, 'node_modules/pdfjs-dist/LICENSE')))
 const notices = Array.from(all, ([name, body]) => name + '\n\n' + body).join('\n\n')
 await writeFile(path.join(output, 'licenses.txt'), notices)
 for (const file of [
@@ -129,6 +141,8 @@ const staticFiles = [
   'modern-quiz-auto.js',
   'studio.js',
   'generator.js',
+  'pdf.js',
+  'pdf.worker.js',
   'licenses.txt',
   'preview.png',
   'walkthrough.mp4',

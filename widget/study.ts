@@ -4,7 +4,7 @@ import type { ModernQuiz } from './reader'
 import type { SourcePicker } from './source-picker'
 import { generateSelection } from './generate'
 import { label } from './identity'
-import { selectedBlocks, type Block, type Scope } from './source'
+import { selectedBlocks, topicsFor, type Block, type Scope } from './source'
 import { saveDraft } from './save-draft'
 
 const byId = (id: string) => document.getElementById(id)!
@@ -94,6 +94,7 @@ function display(data: { heading: string; blocks: Block[]; revision: number }, m
   const reader = current?.dataset.quiz === serialized
     ? current : document.createElement('modernblog-practice') as ModernQuiz
   if (current !== reader) reader.dataset.quiz = serialized
+  reader.topics = topicsFor(quiz, selected)
   reader.setAttribute('theme', 'light')
   reader.refreshSource = refresh
   reader.onReturn = () => port?.postMessage({ kind: 'clear' })

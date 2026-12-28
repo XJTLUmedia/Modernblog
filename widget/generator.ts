@@ -1,10 +1,12 @@
 import { splitReader } from './split-reader'
+import { html, nothing, render } from 'lit'
 import './source-picker'
 import type { SourcePicker } from './source-picker'
 import { generateSelection } from './generate'
-import { label as fingerprint } from './identity'
-import { selectedBlocks, type Block, type Scope } from './source'
-import type { Quiz } from './model'
+import { Library, importId, type StudySession } from './library'
+import type { ExamStep, ModernQuiz } from './reader'
+import { selectedBlocks, topicsFor, type Block, type Scope } from './source'
+import { normalize, parseQuiz, type Quiz } from './model'
 import { fileReading, ImportError, textReading, type Reading } from './import-article'
 import { draftData, saveDraft } from './save-draft'
 import { articleURL, canShare, webReading } from './web-article'
@@ -28,8 +30,61 @@ const cancel = byId('cancel-load')
 const submit = byId<HTMLButtonElement>('make-quiz')
 const includeText = byId<HTMLInputElement>('full-source')
 const remember = byId<HTMLInputElement>('remember')
+const readingToggle = byId<HTMLButtonElement>('reading-toggle')
+const passages = byId('web-passages')
+function foldReading(fold: boolean) {
+  passages.hidden = fold
+  byId('reading-notice').hidden = !fold
+  readingToggle.textContent = fold ? 'Show reading' : 'Hide reading'
+  readingToggle.setAttribute('aria-expanded', String(!fold))
+}
+readingToggle.onclick = () => foldReading(!passages.hidden)
+function examNavigator(items: ExamStep[]) {
+  const answered = items.filter(item => item.answered).length
+  const unsure = items.filter(item => item.unsure).length
+  render(items.length ? html`<section aria-label="Exam progress">
+    <h3>Exam progress</h3>
+    <p role="status">${answered} of ${items.length} answered · ${items.length - answered} blank · ${unsure} unsure</p>
+    <p>Choose a question to go back or skip ahead.</p>
+    <div class="jump-grid">
+      ${items.map((step, i) => html`<button type="button" aria-current=${step.current ? 'step' : nothing}
+        @click=${step.go} class=${step.unsure ? 'unsure' : step.answered ? 'answered' : ''}>
+        <b>${i + 1}</b> ${step.unsure ? 'Unsure' : step.answered ? 'Answered' : 'Blank'}
+      </button>`)}
+    </div>
+  </section>` : nothing, byId('exam-jumps'))
+}
 let job: AbortController | undefined
 let mode: 'url' | 'text' = 'url'
+
+const library = new Library(session => {
+  resetRequest()
+  resetResult()
+  show({ title: session.title, draft: session.quiz, blocks: session.blocks,
+    via: session.links ? 'Study session' : 'My quizzes' }, undefined, session)
+})
+
+function lessonOffer() {
+  const slot = document.createElement('div')
+  byId('lesson-saving').replaceChildren(slot)
+  library.offer(slot, () => {
+    const auto = byId('practice').querySelector('modern-quiz-auto')
+    const reader = (auto?.shadowRoot || byId('practice')).querySelector<HTMLElement>('modern-quiz')
+    if (!reader?.dataset.quiz) return
+    const quiz = parseQuiz(reader.dataset.quiz)
+    const blocks: Block[] = []
+    let section = 'Overview'
+    for (const node of byId('article-text').querySelectorAll('p, h3')) {
+      const content = normalize(node.textContent || '')
+      if (node.localName === 'h3') section = content
+      else blocks.push({ text: content, section })
+    }
+    return { quiz, blocks, title: byId('lesson').textContent! + (auto ? '' : ' · Reviewed') }
+  })
+}
+lessonOffer()
+byId('practice').addEventListener('modernblog-selection', lessonOffer)
+new MutationObserver(lessonOffer).observe(byId('practice'), { childList: true })
 
 function status(message: string, kind = 'info') {
   const note = byId('gen-status')
@@ -68,6 +123,7 @@ function resetResult() {
   endSplit = undefined
   imported.hidden = true
   byId('web-sources').replaceChildren()
+  byId('import-saving').replaceChildren()
   includeText.checked = false
   byId('web-quiz').replaceChildren()
   byId('web-passages').replaceChildren()
@@ -103,8 +159,8 @@ function draftActions(quiz: Quiz, blocks: Block[]) {
   }
 }
 
-function show(article: Reading, url?: URL) {
-  const saveProgress = remember.checked
+function show(article: Reading, url?: URL, session?: StudySession) {
+  const saveProgress = !!session || remember.checked
   byId('review-policy').textContent = saveProgress
     ? 'Reopen this draft or generate the same questions here to resume your reviews.'
     : 'Session only. Leaving this quiz clears its score and review dates.'
@@ -122,6 +178,7 @@ function show(article: Reading, url?: URL) {
     const blocks = selectedBlocks(article.blocks, scope)
     sources.scope = scope
     includeText.checked = false
+    byId('import-saving').replaceChildren()
     byId('reading-label').textContent = scope.passages === 'page' ? article.draft ? 'Saved passages' : 'Whole page' :
       scope.passages ? 'Selected passages' : 'Article'
     const reading = document.createDocumentFragment()
@@ -135,8 +192,10 @@ function show(article: Reading, url?: URL) {
       p.textContent = block.text
       reading.append(p)
     }
-    byId('web-passages').replaceChildren(reading)
-    byId('web-passages').scrollTop = 0
+    foldReading(false)
+    examNavigator([])
+    passages.replaceChildren(reading)
+    passages.scrollTop = 0
     byId('quiz-side').scrollTop = 0
     credits.textContent = [article.via, url?.hostname].filter(Boolean).join(' · ')
     try {
@@ -145,17 +204,33 @@ function show(article: Reading, url?: URL) {
       const label = count + (count === 1 ? ' question' : ' questions')
       sources.quiz = quiz
       credits.textContent += ' · ' + label
-      const widget = document.createElement('modern-quiz')
+      const widget = document.createElement('modern-quiz') as ModernQuiz
       widget.setAttribute('theme', 'light')
       if (!saveProgress) widget.setAttribute('ephemeral', '')
       widget.dataset.source = '#web-passages'
+      widget.passageNodes = Array.from(passages.querySelectorAll('p'))
+      widget.onExamUpdate = items => { if (widget.isConnected) examNavigator(items) }
+      widget.onStudyStage = stage => {
+        if (!widget.isConnected) return
+        foldReading(stage === 'exam' || stage === 'recall' || (stage === 'practice' && !!widget.linkedCards))
+      }
       // Imports cannot choose a publisher's storage key. Reopening the same
       // draft restores its score without storing any of the imported text.
-      const id = 'import-' + fingerprint(JSON.stringify(quiz.questions))
-      widget.dataset.quiz = JSON.stringify({ ...quiz, id })
+      const localQuiz = saved && session ? saved : { ...quiz, id: importId(quiz) }
+      widget.linkedCards = saved && session ? session.links : undefined
+      widget.startRound = saved && session ? session.round : undefined
+      if (!widget.linkedCards) widget.topics = topicsFor(quiz, blocks)
+      widget.dataset.quiz = JSON.stringify(localQuiz)
       byId('web-quiz').replaceChildren(widget)
-      byId('draft-actions').hidden = false
-      draftActions(quiz, blocks)
+      byId('draft-actions').hidden = !!widget.linkedCards
+      if (!widget.linkedCards) {
+        draftActions(quiz, blocks)
+        if (saveProgress && !(saved && session)) {
+          const slot = document.createElement('div')
+          byId('import-saving').append(slot)
+          library.offer(slot, () => ({ title: article.title, quiz: localQuiz, blocks }))
+        }
+      }
       status((saved ? 'Opened ' : 'Generated ') + label + ' from ' + article.title + '.')
       return true
     } catch (err) {
@@ -171,7 +246,7 @@ function show(article: Reading, url?: URL) {
     }
   }
   sources.applyScope = renderQuiz
-  byId('web-sources').replaceChildren(sources)
+  byId('web-sources').replaceChildren(...(session?.links ? [] : [sources]))
   renderQuiz(article.draft ? { passages: 'page' } : {}, article.draft)
   sample.hidden = true
   imported.hidden = false
@@ -179,6 +254,7 @@ function show(article: Reading, url?: URL) {
   credits.tabIndex = -1
   credits.focus({ preventScroll: true })
   imported.scrollIntoView({ block: 'start' })
+  if (session) byId('quiz-side').focus({ preventScroll: true })
 }
 
 async function run(file?: File, readerOnly = false) {
@@ -194,7 +270,7 @@ async function run(file?: File, readerOnly = false) {
     let article: Reading
     if (file) {
       status('Opening the file in your browser…')
-      article = await fileReading(file)
+      article = await fileReading(file, signal, message => { if (!signal.aborted) status(message) })
     } else if (mode === 'text') {
       article = textReading(text.value, 'Pasted article', 'Pasted text')
     } else {

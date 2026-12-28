@@ -54,6 +54,7 @@ function sentences(text: string, segmenter?: Intl.Segmenter) {
 
 function usable(s: string) {
   return !boilerplate.test(s) &&
+    !/^(?:to|and|but|or|of|for|from|with|which|that|as well as) /.test(s) &&
     !/^(?:(?:fig(?:ure)?\.?|listing|table|diagram) \d|(?:first|second|third), (?:note|notice)|(?:on the (?:left|right)|one such|where they|if you look at|instead, we)\b)/i.test(s) &&
     !/^(?:authors?:|press enter or click to view|(?:this )?(?:article|section) (?:needs|requires|may require)\b|please help improve\b|citation needed\b)/i.test(s) &&
     !/^(?:last (?:modified|updated|reviewed)\b|this work (?:is|may be) in the public domain\b|text is available under the creative commons\b)/i.test(s) &&
@@ -105,6 +106,7 @@ function termsFor(blocks: Block[], lines: Span[]) {
     if (
       term.length < 2 ||
       term.length > 54 ||
+      (type !== 'marked' && /^[a-z][a-z-]+ [A-Z][a-z]{2,}(?: |$)/.test(term)) ||
       !original.includes(key) ||
       !/\p{L}/u.test(term) ||
       /^[\x22'“”‘’]|[\x22'“”‘’]$/u.test(term) ||
@@ -373,6 +375,7 @@ function alternatives(candidate: Pick, region: string, terms: Alternative[], def
     .filter((t) => {
       const term = lower(t.term)
       return (
+        (candidate.direct || /^[A-Z]/.test(candidate.term) === /^[A-Z]/.test(t.term)) &&
         (!candidate.carrier || (t.type === 'marked' || t.type === 'name') && /^[A-Z]/.test(candidate.term) === /^[A-Z]/.test(t.term)) &&
         (!/^\d+ /.test(candidate.term) || /^\d+ /.test(t.term)) &&
         !source.includes(term) &&
@@ -405,7 +408,7 @@ function alternatives(candidate: Pick, region: string, terms: Alternative[], def
 
 export function generateQuiz(
   blocks: Block[],
-  options: { count?: number; id?: string; title?: string; verifyAgainst?: Block[] } = {},
+  options: { count?: number; detailsOnly?: boolean; id?: string; title?: string; verifyAgainst?: Block[] } = {},
 ): Quiz {
   const count = questionCount(blocks, options.count)
   const source = blocks.flatMap(b => sourceBlocks({ ...b, text: normalize(b.text) }))
@@ -433,7 +436,7 @@ export function generateQuiz(
         if ((vocabulary.get(key)?.score || 0) < term.score)
           vocabulary.set(key, { ...term, region: regionOf(line.block) })
         const option = questionFor(line, term)
-        if (option) picks.push(option)
+        if (option && (option.direct || !options.detailsOnly)) picks.push(option)
       }
     }
   }
@@ -488,7 +491,7 @@ export function generateQuiz(
       if (rejected.has(pick) || covered.has(region(pick)) || used.has(lower(pick.term)) ||
         (!pass && previous) ||
         (pass < rounds.length - 1 && previous >= Math.ceil(count / 3)) ||
-        (!pick.direct && (pass < rounds.length - 2 || previous >= Math.max(2, Math.ceil(count / 3)))) ||
+        (!pick.direct && (pass < rounds.length - 2 || previous >= Math.min(2, Math.ceil(count / 3)))) ||
         selected.some(x => x.pick.sentence === pick.sentence || lower(x.pick.prompt) === lower(pick.prompt))) continue
       if (!unique.has(pick.sentence)) {
         const at = fullText.indexOf(pick.sentence)
@@ -519,7 +522,9 @@ export function generateQuiz(
   }
   if (!selected.length)
     throw new Error(
-      'No reliable questions found. Choose more passages with distinct sentences and concepts.',
+      options.detailsOnly
+        ? 'No detailed questions found. Choose passages with clear relationships or turn off “Detailed questions only”.'
+        : 'No reliable questions found. Choose more passages with distinct sentences and concepts.',
     )
   const questions: Question[] = selected
     .sort((a, b) => a.pick.block - b.pick.block)
@@ -555,9 +560,9 @@ export function generateSelection(blocks: Block[], scope: Scope, id?: string, ti
   const selected = selectedBlocks(blocks, scope)
   if (!selected.length) throw new Error('The selected passages are unavailable. Choose passages again.')
   // Keep a focused session separate from the full article's review schedule.
-  const custom = scope.passages || scope.count
+  const custom = scope.passages || scope.count || scope.detailsOnly
   const quizId = id && custom
-    ? id.slice(0, 68) + '-' + label(JSON.stringify([scope.count, selected.map(b => b.text)]))
+    ? id.slice(0, 68) + '-' + label(JSON.stringify([scope.count, selected.map(b => b.text)]) + (scope.detailsOnly ? ':details' : ''))
     : id
-  return generateQuiz(selected, { id: quizId, count: scope.count, title, verifyAgainst: blocks })
+  return generateQuiz(selected, { id: quizId, count: scope.count, title, detailsOnly: scope.detailsOnly, verifyAgainst: blocks })
 }

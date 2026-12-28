@@ -41,6 +41,7 @@ export class SourcePicker extends LitElement {
   private expanded = new Set<number>()
   private search = ''
   private count?: number
+  private detailsOnly = false
   private mode: 'article' | 'page' | 'custom' = 'article'
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -58,6 +59,7 @@ export class SourcePicker extends LitElement {
     this.editing = !this.editing
     this.chosen = new Set(selectedBlocks(this.blocks, this.scope).map(b => this.keys.get(b)!))
     this.count = this.scope.count
+    this.detailsOnly = !!this.scope.detailsOnly
     this.search = ''
     this.mode = this.scope.passages === 'page' ? 'page' : this.scope.passages ? 'custom' : 'article'
     this.expanded = new Set(groups(this.blocks).length === 1 ? [0] : [])
@@ -77,7 +79,7 @@ export class SourcePicker extends LitElement {
 
   private apply() {
     const passages = this.mode === 'page' ? 'page' : this.mode === 'custom' ? new Set(this.chosen) : undefined
-    if (!this.applyScope?.({ count: this.count, passages })) return
+    if (!this.applyScope?.({ count: this.count, passages, detailsOnly: this.detailsOnly })) return
     this.editing = false
     this.requestUpdate()
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('.toggle')?.focus())
@@ -141,6 +143,7 @@ export class SourcePicker extends LitElement {
         <div class="row top">
           <div class="meta">
             <strong>${name}</strong> · ${plural(selected.length, 'passage')}
+            ${this.scope.detailsOnly ? html`<small>Detailed questions only</small>` : nothing}
             ${this.quiz ? html`<small>${plural(this.quiz.questions.length, 'question')} · ${plural(used, 'passage')} cited</small>` : nothing}
           </div>
           <button type="button" class="toggle" aria-expanded=${String(this.editing)}
@@ -163,6 +166,11 @@ export class SourcePicker extends LitElement {
             <div class="list" role="group" aria-label="Source passages">
               ${list.length ? list : html`<span role="status">No matching passages.</span>`}
             </div>
+            <label class="row detail">
+              <input type="checkbox" .checked=${live(this.detailsOnly)}
+                @change=${(e: Event) => { this.detailsOnly = (e.target as HTMLInputElement).checked }}>
+              <span>Detailed questions only<small>Exclude fill-in-the-blanks, even on retries.</small></span>
+            </label>
             <div class="row bottom">
               <label>Questions
                 <select @change=${(e: Event) => { this.count = Number((e.target as HTMLSelectElement).value) || undefined }}>
@@ -212,6 +220,8 @@ export class SourcePicker extends LitElement {
     .cited { background: #8870e828; border-radius: 4px; font-size: 12px; padding: 1px 4px; }
     .passage { display: flex; gap: 8px; padding: 9px 6px 9px 14px; cursor: pointer; align-items: flex-start; }
     .passage input { margin-top: 2px; }
+    .detail { cursor: pointer; padding: 10px 4px 3px; font-weight: 600; }
+    .detail small { display: block; font-weight: 400; }
     .bottom { margin: 9px 0; }
     .bottom label { display: flex; gap: 7px; align-items: center; }
   `

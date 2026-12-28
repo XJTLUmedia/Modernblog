@@ -120,7 +120,86 @@ export const styles = css`
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .score + h2 { margin-top: 14px; }
+  .tool-line + h2, .topic + h2 { margin-top: 10px; }
+  .tool-line, .modes {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tool-line { margin: 0 0 8px; }
+  .tool-line .link, .tool-line .star, .uncertain {
+    font-size: 14px;
+    min-height: 34px;
+    padding: 5px 0;
+  }
+  .tool-line .star { padding: 4px 12px; border-color: var(--edge); background: var(--paper); color: var(--accent); }
+  .tool-line .star[aria-pressed='true'] { background: var(--accent); color: var(--button-text, white); }
+  .modes {
+    margin-top: 14px;
+    background: var(--tint);
+    padding: 4px;
+    border-radius: 12px;
+    gap: 3px;
+  }
+  .modes button {
+    flex: 1 1 auto;
+    padding: 8px 6px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--dim);
+    background: transparent;
+  }
+  .modes button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--paper);
+    box-shadow: 0 1px 4px #15094c1a;
+  }
+  .topic { font-size: 13px; font-weight: 650; color: var(--dim); }
+  .box .uncertain {
+    color: var(--ink);
+    background: none;
+    border: none;
+    font-size: 14px;
+    font-weight: 550;
+    padding: 4px 0;
+    gap: 6px;
+    min-height: 34px;
+    width: fit-content;
+  }
+  .exam-list { margin-bottom: 18px; }
+  .exam-list button { text-align: left; width: 100%; }
+  .exam-list li { padding: 0; border: 0; }
+  .exam-list span { display: block; }
+  .exam-list .change { color: var(--accent); font-size: 14px; margin-top: 5px; }
+  .clear { margin-inline-start: 14px; }
+  .exam-buttons { margin-bottom: 10px; }
+  .exam-buttons button { flex: 1 1 auto; }
+  textarea {
+    width: 100%;
+    resize: vertical;
+    font: inherit;
+    font-size: 16px;
+    padding: 12px;
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 10px;
+    border: 1px solid var(--dim);
+  }
+  .written { padding: 12px; background: var(--tint); border-radius: 9px; white-space: pre-wrap; }
+  textarea + p.small { margin: 0 0 12px; }
+  .report { padding-block: 4px; }
+  .report ul { padding: 0; margin: 0; list-style: none; }
+  .report .small { margin: 4px 0 8px; }
+  .report p { margin-block: 6px; }
+  .report summary, .schedule summary { padding: 6px 0; }
+  .report li { padding-top: 12px; }
+  .report .tool-line { margin: 0 0 6px; }
+  .report b { font-size: 15px; }
+  .report .hit, .report .miss { font-weight: 650; }
+  .report .link { font-size: 14px; }
+  .targets button { font-size: 14px; padding: 9px 12px; }
   h2 {
     margin: 20px 0;
     font-size: clamp(19px, 5cqi, 24px);
@@ -133,7 +212,7 @@ export const styles = css`
     gap: 10px;
     padding: 0;
     border: 0;
-    margin: 0 0 20px;
+    margin: 0 0 12px;
     min-inline-size: 0;
   }
   label {

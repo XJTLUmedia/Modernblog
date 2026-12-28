@@ -18,7 +18,7 @@ type Link = {
 }
 export type Detail = {
   line: Span
-  kind: Kind | 'limit' | 'contrast'
+  kind: Kind | 'limit' | 'contrast' | 'change' | 'proportion' | 'reduction'
   score: number
   main: Exercise
   followUp?: Exercise
@@ -54,9 +54,122 @@ function cleanClause(text: string) {
     !vague.test(text) && !/\b(?:these|those|this|here|there|either of|one of them|itself|above|below)\b|[:;!?{}<>\[\]…]|(?:\s|^)(?:it|them|etc)$/i.test(text)
 }
 
+// Only use an explicit pair of rates. A percentage-point change is the
+// difference of the rates, including when the text uses decimal commas.
+function changeQuestion(line: Span): Detail | undefined {
+  const match = bare(line.sentence).match(
+    /^((?:(?:the|an?) )?[a-z][\w-]*(?: [\w-]+){0,7})(?:, [^,;]{3,80},)? (increased|rose|grew|decreased|dropped|fell|declined) from (\d{1,3}(?:[.,]\d{1,2})?)\s*% to (\d{1,3}(?:[.,]\d{1,2})?)\s*%(?: (?:in|during|over|by|between|after|for|within) [^,;%]{2,65})?$/i,
+  )
+  if (!match) return
+  const [, subject, verb, start, end] = match
+  if (dependent.test(subject) || /\b(?:not|never|hardly|if|whether|and|or|but|only|almost|nearly|approximately)\b/i.test(subject)) return
+  const value = (s: string) => Math.round(Number(s.replace(',', '.')) * 100)
+  const from = value(start), to = value(end)
+  const up = /^(?:increased|rose|grew)$/i.test(verb)
+  if (from > 10000 || to > 10000 || from === to || (to > from) !== up) return
+  const delta = Math.abs(to - from)
+  const number = (n: number) => String(n / 100)
+  const points = (n: number) => number(n) + (n === 100 ? ' percentage point' : ' percentage points')
+  const name = mid(subject)
+  const change = up ? 'increase' : 'decrease'
+  const result = number(to) + '%'
+  const explanation = 'Subtract the smaller rate from the larger one. ' + number(Math.max(from, to)) + ' − ' +
+    number(Math.min(from, to)) + ' = ' + number(delta) + '. This is a change in percentage points.'
+  const wrong = [...new Set([from, to, Math.round(delta / 2), delta * 2])]
+    .filter(x => x > 0 && x !== delta && x <= 10000).slice(0, 2)
+  if (!wrong.length) return
+  return {
+    line, kind: 'change', score: 225,
+    main: exercise(sentenceCase(subject) + ' ' + lower(verb) + ' from ' + number(from) + '% to ' + result +
+      '. How large was the ' + change + ' in percentage points?',
+      points(delta), wrong.map(points), explanation),
+    followUp: exercise('Starting at ' + number(from) + '%, which rate matches the reported ' + change +
+      ' of ' + points(delta) + ' in ' + name + '?', result,
+      [...new Set([from, delta, from + (from - to)])].filter(x => x >= 0 && x <= 10000 && x !== to).slice(0, 2)
+        .map(x => number(x) + '%'), number(from) + (up ? ' + ' : ' − ') + number(delta) + ' = ' + number(to) + '.'),
+  }
+}
+
+// Apply a reported share to a clearly hypothetical cohort. Restrict the
+// subject and verb so estimates, ranges and compound outcomes stay intact.
+function proportionQuestion(line: Span): Detail | undefined {
+  const match = bare(line.sentence).match(
+    /^(?:the (?:results|data|findings) (?:show|showed|indicate|indicated) that )?(?:about |approximately |roughly )?([1-9]\d?)\s*% of (?:the )?(students|adults|people|learners|participants|respondents|users|patients|households|schools|workers|customers|voters|teachers) (.{6,175})$/i,
+  )
+  if (!match) return
+  const [, raw, group, rest] = match
+  const outcome = rest.split(/,? (?:with|and|while|whereas|compared (?:to|with)) \d+%/i)[0]
+  if (!/^(?:appreciate|prefer|use|have|choose|take|believe|attend|support|receive|report|agree|live|work|study|rely on|participate in|complete|own|need|want|know|consider|value|find) /i.test(outcome) ||
+    /[;,%:()\d]|\b(?:it|this|those|they|there|above|below)\b/i.test(outcome) || outcome.length > 105) return
+  const n = Number(raw)
+  const alternatives = [...new Set([n, 2 * (100 - n), 200 - n, 100])].filter(x => x !== 2 * n).slice(0, 2)
+  return {
+    line, kind: 'proportion', score: 210,
+    main: exercise('If ' + n + '% of ' + lower(group) + ' ' + outcome +
+      ', about how many out of 200 would that be?',
+      String(2 * n), alternatives.map(String),
+      'The reported share is ' + n + ' per 100. For 200, double that count to get ' + 2 * n + '.'),
+    followUp: exercise('What share of ' + lower(group) + ' ' + outcome + '?',
+      n + '%', [100 - n, Math.round(n / 2), Math.round((100 + n) / 2)].filter((x, i, a) => x !== n && x > 0 && x < 100 && a.indexOf(x) === i)
+        .slice(0, 2).map(x => x + '%'), 'The reported share is about ' + n + ' per 100.'),
+  }
+}
+
+// Reverse an explicitly reported factor (not a percentage or an absolute
+// decrease). Keep the time unit from the source in every option.
+function reductionQuestion(line: Span): Detail | undefined {
+  const match = bare(line.sentence).match(
+    /^([\p{L}][\p{L}\d -]{4,72}) (?:took|takes|required|requires) (?:about |approximately |roughly )?([1-9]\d{0,4}) (seconds|minutes|hours|days|weeks|months|years), (?:resulting in|representing|giving|yielding) (?:an? )?(?:([2-9]|[1-9]\d)[- ](?:fold|factor) reduction|reduction by a factor of ([2-9]|[1-9]\d))$/iu,
+  )
+  if (!match || !cleanClause(match[1]) || /\b(?:not|neither|never|but|or|if|only|before|after)\b/i.test(match[1])) return
+  const [, task, raw, unit] = match
+  const time = Number(raw), factor = Number(match[4] || match[5])
+  const original = time * factor
+  const duration = (n: number) => n + ' ' + (n === 1 ? unit.slice(0, -1) : unit)
+  const options = [...new Set([time + factor, time, original - time, original * factor])]
+    .filter(n => n !== original).slice(0, 2).map(duration)
+  const explanation = 'The new duration is 1/' + factor + ' of the original. Multiply ' + duration(time) +
+    ' by ' + factor + ' to get about ' + duration(original) + '.'
+  return {
+    line, kind: 'reduction', score: 215,
+    main: exercise(task + ' took about ' + duration(time) + ' after a reduction by a factor of ' + factor +
+      '. About how long did it take before?', duration(original), options, explanation),
+    followUp: exercise(task + ' took about ' + duration(time) + ' instead of ' + duration(original) +
+      '. About how much time was saved?', duration(original - time),
+      [...new Set([original, time, original + time])].filter(n => n !== original - time).slice(0, 2).map(duration),
+      'Subtract the new duration from the original. ' + original + ' − ' + time + ' = ' + duration(original - time) + '.'),
+  }
+}
+
 // A direct comparison or threshold provides its own alternatives, even in a
 // short selection with no other facts to pair it with.
 export function ruleQuestion(line: Span): Detail | undefined {
+  const timing = bare(line.sentence).match(
+    /^Only (after|before) ([^,;:]{5,80}), ((?:[Tt]he |[Aa]n? )?[\p{L}-]+(?: [\p{L}-]+){0,4}) (can|may|must|will) ([a-z][^,;:]{5,120})$/u,
+  )
+  if (timing) {
+    const [, relation, event, actor, verb, action] = timing
+    if (cleanClause(event) && cleanClause(action) && !dependent.test(actor) &&
+        !/\b(?:not|never|unless|cannot|before|after|until|if|when|or)\b/i.test(actor + ' ' + action + ' ' + event)) {
+      const other = relation === 'after' ? 'before' : 'after'
+      const task = verb + ' ' + mid(actor) + ' ' + action
+      return {
+        line, kind: 'sequence', score: 213,
+        main: exercise('When ' + task + '?', 'Only ' + relation + ' ' + event,
+          ['Only ' + other + ' ' + event, 'Either before or after ' + event], line.sentence),
+        followUp: exercise(sentenceCase(task) + ' ' + other + ' ' + event + '?',
+          'No', ['Yes'], 'The timing is restricted to ' + relation + ' ' + event + '.'),
+      }
+    }
+  }
+  if (/\breduction\b/i.test(line.sentence)) {
+    const reduction = reductionQuestion(line)
+    if (reduction) return reduction
+  }
+  if (line.sentence.includes('%')) {
+    const quantitative = changeQuestion(line) || proportionQuestion(line)
+    if (quantitative) return quantitative
+  }
   const contrast = bare(line.sentence).match(
     /^Unlike ((?:[\w-]+ ){0,4}[\w-]+), ((?:[\w-]+ ){0,4}[\w-]+) (is|are) (guaranteed|required|allowed|designed|able|unable) to ([^,;:]{6,115})$/i,
   )
@@ -197,6 +310,7 @@ function relation(line: Span, tokens: Term[]): Link | undefined {
   if (/^(?:is|are|means|denotes)$/.test(verb) && /^(?:a|an|the)\s/i.test(rest) && rest.length >= 16 &&
       !/^(?:the same|a way to|the following|a good)\b/i.test(rest)) {
     const term = subject.replace(/^(?:an?|the) /i, '')
+    if (/^(?:time|problems?|ways?|things?|parts?|results?|examples?|authors?|figures?|questions?|answers?|articles?|tables?|studies|study|paper|text|approach|methods?|issues?)$/i.test(term)) return
     if (lower(rest).includes(lower(term))) return
     return { ...base, kind: 'definition', cue: term, detail: sentenceCase(rest),
       ask: 'What ' + start + (auxiliary ? '' : ' ' + root) + '?',

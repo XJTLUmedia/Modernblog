@@ -6,6 +6,7 @@ import { normalize, parseQuiz, type Quiz } from './model'
 import { readPassages } from './passages'
 import { sourceBlocks, type Block } from './source'
 import { draftBlocks, draftLimit } from './save-draft'
+import { pdfBlocks } from './pdf-file'
 
 export type Reading = { title: string; blocks: Block[]; via: string; draft?: Quiz; answerId?: number }
 export const byteLimit = 2 * 1024 * 1024
@@ -133,14 +134,23 @@ export function textReading(raw: string, fallback: string, via: string, plain = 
   return reading(heading || fallback, blocks, via)
 }
 
-export async function fileReading(file: File): Promise<Reading> {
+export async function fileReading(file: File, signal = new AbortController().signal, status: (message: string) => void = () => {}): Promise<Reading> {
+  const title = file.name.replace(/\.[a-z]+$/i, '')
+  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
+    try {
+      const blocks = await pdfBlocks(file, signal, status)
+      return { title: normalize(title).slice(0, 180) || 'PDF notes', blocks, via: 'Local PDF' }
+    } catch (error) {
+      signal.throwIfAborted()
+      throw new ImportError(error instanceof Error ? error.message : 'Unable to read this PDF. Try pasting its text.')
+    }
+  }
   if (file.size > (/\.json$/i.test(file.name) ? draftLimit : byteLimit))
     throw new ImportError('Choose an article up to 2 MiB or a saved draft up to 8 MiB.')
-  const title = file.name.replace(/\.[a-z]+$/i, '')
   const raw = await file.text()
   if (/\.html?$/i.test(file.name)) return htmlReading(raw, title, 'Local HTML')
   if (/\.(txt|md|markdown)$/i.test(file.name)) return textReading(raw, title, 'Local file', /\.txt$/i.test(file.name))
-  if (!/\.json$/i.test(file.name)) throw new ImportError('Choose an HTML, Markdown, text or ModernBlog draft file.')
+  if (!/\.json$/i.test(file.name)) throw new ImportError('Choose a PDF, HTML, Markdown, text or ModernBlog draft file.')
   try {
     const data = JSON.parse(raw)
     const blocks = draftBlocks(data)

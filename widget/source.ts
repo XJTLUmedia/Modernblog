@@ -1,3 +1,5 @@
+import { normalize, type Quiz } from './model'
+
 export type Block = {
   text: string
   hints?: string[]
@@ -6,9 +8,19 @@ export type Block = {
   outside?: boolean
 }
 
+export function topicsFor(quiz: Quiz, blocks: Block[]) {
+  const map = new Map<string, string>()
+  for (const q of quiz.questions) {
+    const block = blocks.find(b => b.text.includes(normalize(q.quote)))
+    if (block?.section) map.set(q.id, block.section)
+  }
+  return map
+}
+
 export type Scope = {
   passages?: 'page' | ReadonlySet<string>
   count?: number
+  detailsOnly?: boolean
 }
 
 // Text can recur in different sections or even twice under the same heading.

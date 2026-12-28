@@ -85,7 +85,7 @@ function generateLocal(next: Scope = scope) {
   if (hasDraft() && !confirm('Replace the questions in this editor with a new draft?')) return false
   try {
     const source = selectedBlocks(blocks, next)
-    quiz = generateQuiz(source, { id: quiz.id, title: quiz.title, count: next.count, verifyAgainst: blocks })
+    quiz = generateQuiz(source, { id: quiz.id, title: quiz.title, count: next.count, detailsOnly: next.detailsOnly, verifyAgainst: blocks })
     scope = next
     prompt = draftPrompt(source, scope.count)
     selected = 0

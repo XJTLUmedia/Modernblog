@@ -5,7 +5,7 @@ import { adoptStyles, css, html, render, nothing, unsafeCSS } from 'lit'
 import { html as element, literal } from 'lit/static-html.js'
 import { accessNotice, articleHeading, detectArticle, type Article } from './detect'
 import { generateSelection } from './generate'
-import { selectedBlocks, type Scope } from './source'
+import { selectedBlocks, topicsFor, type Scope } from './source'
 import { label } from './identity'
 import { observePage } from './watch'
 import { saveDraft } from './save-draft'
@@ -129,7 +129,7 @@ class AutoQuiz extends HTMLElement {
       const id = __MODERNBLOG_EXTENSION__
         ? 'article-' + label(heading + '|' + (selectedBlocks(current.blocks, this.scope)[0]?.text || ''))
         : this.dataset.id || 'page-' + label(location.origin + location.pathname + '|' + heading)
-      const signature = JSON.stringify([id, this.scope.count, current.blocks.map(b =>
+      const signature = JSON.stringify([id, this.scope.count, this.scope.detailsOnly, current.blocks.map(b =>
         [b.text, b.hints, b.section, b.outside])])
       const changed = !!this.signature && this.signature !== signature
       if (this.signature !== signature || !this.draft) {
@@ -167,6 +167,7 @@ class AutoQuiz extends HTMLElement {
     this.includeText = false
     this.update = ''
     this.refresh()
+    this.dispatchEvent(new CustomEvent('modernblog-selection', { bubbles: true, composed: true }))
     return !!this.draft
   }
   private show(error = '') {
@@ -175,6 +176,7 @@ class AutoQuiz extends HTMLElement {
     const reader = draft
       ? element`<${readerTag}
           .passageNodes=${this.source!.blocks.map((b) => b.node)}
+          .topics=${topicsFor(draft, this.source!.blocks)}
           .refreshSource=${() => this.refresh()}
           ?ephemeral=${this.hasAttribute('ephemeral')}
           theme=${this.getAttribute('theme') || nothing}
@@ -182,7 +184,7 @@ class AutoQuiz extends HTMLElement {
         ></${readerTag}>`
       : nothing
     const extension = this.hasAttribute('data-toolbar')
-    const empty = !draft && this.hasAttribute('data-quiet') && !extension && !this.scope.passages && !this.signature
+    const empty = !draft && this.hasAttribute('data-quiet') && !extension && !this.scope.passages && !this.scope.detailsOnly && !this.signature
     render(
       html`
 

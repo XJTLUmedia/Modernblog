@@ -3,21 +3,28 @@ import { label } from './identity'
 import { type Quiz, type Question } from './model'
 
 const scheduler = fsrs({ enable_fuzz: false })
-type RecordItem = {
+// Only store answer positions. -1 means the learner passed.
+export type Response = { choice: number; unsure: boolean; usedFollowUp: boolean }
+type RecordItem = Partial<Response> & {
   fingerprint: string
-  correct: boolean
+  starred: boolean
+  correct?: boolean
   firstCorrect?: boolean
-  usedFollowUp: boolean
-  card: Card
+  firstChoice?: number
+  card?: Card
 }
+export type CardLink = { quiz: Quiz; question: Question; title: string }
+export type LinkedCards = Map<string, CardLink>
 
 function restore(row: unknown, question: Question): RecordItem | undefined {
   if (!row || typeof row !== 'object') return
-  const { correct, fingerprint, card, firstCorrect, usedFollowUp } = row as RecordItem
-  if (typeof correct !== 'boolean' || !card || typeof card !== 'object') return
+  const { correct, fingerprint, card, firstCorrect, usedFollowUp, choice, firstChoice, unsure } = row as RecordItem
   const serialized = JSON.stringify(question)
   const key = label(serialized)
   if (fingerprint !== key && fingerprint !== serialized) return
+  const starred = (row as RecordItem).starred === true
+  if (!card && starred) return { fingerprint: key, starred }
+  if (typeof correct !== 'boolean' || !card || typeof card !== 'object') return
   // Ignore invalid dates, out-of-range scheduler state and any unrelated fields
   // stored by a previous embed or another script on this origin.
   if (typeof card.due !== 'string' || typeof card.last_review !== 'string') return
@@ -30,8 +37,15 @@ function restore(row: unknown, question: Question): RecordItem | undefined {
       difficulty < 1 || difficulty > 10 || reps < 1 || lapses > reps ||
       ![elapsed_days, scheduled_days, learning_steps, reps, lapses].every(n => Number.isSafeInteger(n) && n >= 0))
     return
+  const valid = (index: number | undefined, answer: boolean | undefined, follow: boolean) => {
+    const exercise = follow && question.followUp ? question.followUp : question
+    if (index !== undefined && Number.isInteger(index) && index >= -1 && index < exercise.choices.length &&
+      (index === exercise.answer) === answer) return index
+  }
   return {
-    fingerprint: key,
+    fingerprint: key, starred, unsure: unsure === true,
+    choice: valid(choice, correct, !!usedFollowUp),
+    firstChoice: valid(firstChoice, firstCorrect, false),
     correct,
     // Older multi-attempt records did not retain the initial outcome.
     firstCorrect: typeof firstCorrect === 'boolean' ? firstCorrect : reps === 1 ? correct : undefined,
@@ -40,7 +54,7 @@ function restore(row: unknown, question: Question): RecordItem | undefined {
   }
 }
 
-export class Progress {
+class History {
   private entries = new Map<string, RecordItem>()
   private readonly key: string
   persistent: boolean
@@ -72,28 +86,26 @@ export class Progress {
     return true
   }
 
-  get count() {
-    return this.entries.size
+  get(q: Question) { return this.entries.get(q.id) }
+
+  private write() {
+    if (!this.persistent) return
+    try {
+      if (this.entries.size) localStorage.setItem(this.key, JSON.stringify(Object.fromEntries(this.entries)))
+      else localStorage.removeItem(this.key)
+    } catch {
+      this.persistent = false
+    }
   }
-  get firstScore() {
-    const known = [...this.entries.values()].filter(item => item.firstCorrect !== undefined)
-    return { correct: known.filter(item => item.firstCorrect).length, total: known.length }
-  }
-  usedFollowUp(q: Question) {
-    return this.entries.get(q.id)?.usedFollowUp === true
-  }
-  missed(q: Question) {
-    return this.entries.get(q.id)?.correct === false
-  }
-  seen(q: Question) {
-    return this.entries.has(q.id)
-  }
-  dueAt(q: Question) {
-    return this.entries.get(q.id)?.card.due
-  }
-  nextAfter(now: number) {
-    const times = Array.from(this.entries.values(), (item) => item.card.due.valueOf()).filter(t => t > now)
-    return times.length ? new Date(Math.min(...times)) : null
+
+  star(q: Question, starred: boolean) {
+    return this.change(() => {
+      this.sync()
+      const current = this.get(q)
+      if (!current?.card && !starred) this.entries.delete(q.id)
+      else this.entries.set(q.id, { ...current, fingerprint: label(JSON.stringify(q)), starred })
+      this.write()
+    })
   }
 
   // Serialize read-modify-write with every other tab for this quiz. On older
@@ -123,29 +135,28 @@ export class Progress {
     run()
   }
 
-  record(q: Question, correct: boolean, usedFollowUp = false) {
+  record(batch: Map<Question, Response>) {
     return this.change(() => {
       this.sync()
-      const previous = this.entries.get(q.id)
       const now = new Date()
-      const grade = correct ? Rating.Good : Rating.Again
-      let card: Card
-      try {
-        card = scheduler.next(previous?.card ?? createEmptyCard(now), now, grade).card
-      } catch {
-        card = scheduler.next(createEmptyCard(now), now, grade).card
-      }
-      this.entries.set(q.id, {
-        fingerprint: label(JSON.stringify(q)), correct, card, usedFollowUp,
-        firstCorrect: previous ? previous.firstCorrect : correct,
-      })
-      if (this.persistent) {
+      for (const [q, response] of batch) {
+        const previous = this.entries.get(q.id)
+        const exercise = response.usedFollowUp && q.followUp ? q.followUp : q
+        const correct = response.choice === exercise.answer
+        const grade = !correct ? Rating.Again : response.unsure ? Rating.Hard : Rating.Good
+        let card: Card
         try {
-          localStorage.setItem(this.key, JSON.stringify(Object.fromEntries(this.entries)))
+          card = scheduler.next(previous?.card ?? createEmptyCard(now), now, grade).card
         } catch {
-          this.persistent = false
+          card = scheduler.next(createEmptyCard(now), now, grade).card
         }
+        this.entries.set(q.id, {
+          fingerprint: label(JSON.stringify(q)), starred: !!previous?.starred, ...response, correct, card,
+          firstCorrect: previous?.card ? previous.firstCorrect : correct,
+          firstChoice: previous?.card ? previous.firstChoice : response.usedFollowUp ? undefined : response.choice,
+        })
       }
+      this.write()
     })
   }
 
@@ -162,5 +173,68 @@ export class Progress {
         this.resetFailed = true
       }
     })
+  }
+}
+
+// Mixed sessions borrow original cards. The link map comes from the app and
+// cannot be supplied by an imported draft or a publisher's JSON.
+export class Progress {
+  private stores = new Map<string, History>()
+  private origin = new Map<string, { store: History; card: Question }>()
+
+  constructor(private readonly quiz: Quiz, save: boolean, links?: LinkedCards) {
+    for (const q of quiz.questions) {
+      const link = links?.get(q.id)
+      const source = link?.quiz ?? quiz
+      let store = this.stores.get(source.id)
+      if (!store) {
+        store = new History(source, save)
+        this.stores.set(source.id, store)
+      }
+      this.origin.set(q.id, { store, card: link?.question ?? q })
+    }
+  }
+
+  get persistent() { return [...this.stores.values()].every(s => s.persistent) }
+  get resetFailed() { return [...this.stores.values()].some(s => s.resetFailed) }
+  get count() { return this.quiz.questions.filter(q => this.seen(q)).length }
+  get firstScore() {
+    const known = this.quiz.questions.map(q => this.get(q)?.firstCorrect).filter(x => x !== undefined)
+    return { correct: known.filter(Boolean).length, total: known.length }
+  }
+  get(q: Question) {
+    const { store, card } = this.origin.get(q.id)!
+    return store.get(card)
+  }
+  starred(q: Question) { return !!this.get(q)?.starred }
+  unsure(q: Question) { return !!this.get(q)?.unsure }
+  usedFollowUp(q: Question) { return !!this.get(q)?.usedFollowUp }
+  missed(q: Question) { return this.get(q)?.correct === false }
+  seen(q: Question) { return !!this.get(q)?.card }
+  dueAt(q: Question) { return this.get(q)?.card?.due }
+  nextAfter(now: number) {
+    const times = this.quiz.questions.map(q => this.dueAt(q)?.valueOf() ?? 0).filter(t => t > now)
+    return times.length ? new Date(Math.min(...times)) : null
+  }
+  sync(event?: StorageEvent) {
+    let changed = false
+    for (const store of this.stores.values()) if (store.sync(event)) changed = true
+    return changed
+  }
+  star(q: Question, starred: boolean) {
+    const { store, card } = this.origin.get(q.id)!
+    return store.star(card, starred)
+  }
+  async record(answers: Map<Question, Response>) {
+    const batches = new Map<History, Map<Question, Response>>()
+    for (const [q, response] of answers) {
+      const { store, card } = this.origin.get(q.id)!
+      if (!batches.has(store)) batches.set(store, new Map())
+      batches.get(store)!.set(card, response)
+    }
+    await Promise.all([...batches].map(([store, batch]) => store.record(batch)))
+  }
+  async clear() {
+    await Promise.all([...this.stores.values()].map(store => store.clear()))
   }
 }

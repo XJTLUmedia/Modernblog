@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ModernBlog · Automatically turn articles into quizzes</title>
-  <meta name="description" content="One script finds the article, builds a quiz and links every answer to its source. Works in your browser without an account or API key.">
-  <meta property="og:title" content="ModernBlog · Turn a tutorial into a quiz">
-  <meta property="og:description" content="See questions generated from the article in your browser. Try the extension or add one script to your site.">
+  <title>ModernBlog · Study articles, notes and PDFs with quizzes</title>
+  <meta name="description" content="Practice questions from an article, your notes or a PDF. Check the source, retry mistakes and review by subject in your browser. No account or API key required.">
+  <meta property="og:title" content="ModernBlog · Study articles, notes and PDFs with quizzes">
+  <meta property="og:description" content="Try recall practice, a practice exam or spaced review with questions linked to the reading.">
   <meta property="og:image" content="https://xjtlumedia.github.io/Modernblog/preview.png">
   <link rel="icon" href="mark.svg"><link rel="stylesheet" href="site.css">
   <script defer src="modern-quiz-auto.js"></script>
@@ -23,21 +23,22 @@
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
-      <div><p>Practice the details of an article, check each answer against the source and take a follow-up quiz on what you missed. See your score and when to review again.</p>
-        <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="studio.html">Open the quiz editor →</a></div></div>
+      <div><p>Turn an article, lecture notes or a PDF into practice questions. Try recalling the answer, take a practice exam and revisit the details you missed.</p>
+        <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="#my-quizzes" id="my-link">My quizzes</a><a class="textlink" href="studio.html">Quiz editor →</a></div></div>
     </section>
     <section id="install" aria-labelledby="generate-title">
       <div class="generator">
         <div class="gen-heading">
           <h2 id="generate-title">Automatic quiz generator</h2>
-          <a class="textlink" href="#embed">Get the embed code ↓</a>
+          <button class="library-toggle" type="button" id="library-toggle" aria-expanded="false" aria-controls="my-quizzes">My quizzes</button>
         </div>
+        <div id="my-quizzes" hidden></div>
         <form id="generate-form" novalidate>
           <div class="gen-tabs" role="group" aria-label="Article source">
             <button type="button" id="url-mode" aria-pressed="true" aria-controls="url-panel">Webpage URL</button>
             <button type="button" id="text-mode" aria-pressed="false" aria-controls="text-panel">Paste text</button>
             <button type="button" id="file-mode">Open file <span aria-hidden="true">↑</span></button>
-            <input type="file" id="article-file" accept=".html,.htm,.md,.markdown,.txt,.json" hidden>
+            <input type="file" id="article-file" accept=".pdf,.html,.htm,.md,.markdown,.txt,.json" hidden>
           </div>
           <div class="gen-entry">
             <div id="url-panel">
@@ -68,12 +69,13 @@
               <summary>Which sites work?</summary>
               <p>Use a public HTTPS article. ModernBlog reads accessible pages directly. It also checks published sources for Wikipedia, Wikibooks, Wikisource, Wikivoyage, English MDN pages, Hugging Face blog posts, GitHub READMEs and Markdown files, DEV articles, WordPress.com posts, Stack Overflow answers and public posts on Hacker News, Bluesky and Mastodon.social.</p>
               <p>If a public site blocks direct reading, you can share its link with Jina Reader. For pages you can already read in your browser, <a href="#extension">quiz the open tab with the extension</a>. Choose <strong>Save draft with source passages</strong> there and <strong>Open file</strong> here to bring the quiz back.</p>
-              <p>For local files, choose HTML, Markdown, plain text or a ModernBlog draft. The generator works best with several paragraphs of English prose.</p>
+              <p>Open a text-based PDF (up to 32 MiB and 350 pages), HTML, Markdown, plain text or a ModernBlog draft. For scans, run text recognition first. The generator works best with several paragraphs of English prose.</p>
             </details>
           </div>
-          <p class="gen-hint" id="text-policy" hidden>Text stays in this tab. Pasting generates a quiz automatically.</p>
+          <p class="gen-hint" id="text-policy" hidden>Pasting generates a quiz automatically. Your text is processed on this device.</p>
+          <p class="gen-hint">Open a PDF, Markdown, text, HTML or saved draft. Files are read on this device.</p>
           <label class="remember"><input id="remember" type="checkbox" checked autocomplete="off">
-            Keep scores and review dates for new quizzes in this browser</label>
+            Keep scores, stars and review dates for new quizzes in this browser</label>
         </form>
         <div id="gen-status" role="status" aria-live="polite"></div>
         <div id="recovery" hidden>
@@ -86,24 +88,31 @@
       </div>
       <div class="gen-result" id="imported" hidden>
         <div class="gen-heading"><p class="eyebrow" id="gen-credits"></p>
-          <button type="button" class="gen-link" id="restore-lesson">Back to the tutorial</button>
+          <div class="gen-actions"><button type="button" class="gen-link" id="open-library">My quizzes</button>
+          <button type="button" class="gen-link" id="restore-lesson">Back to the tutorial</button></div>
         </div>
+        <div id="import-saving" class="save-area"></div>
         <article class="spread reading-split" aria-labelledby="import-title">
           <div class="demo" id="quiz-side" role="region" aria-label="Quiz" tabindex="0">
             <div id="web-sources"></div>
             <div id="web-quiz"></div>
             <div id="draft-actions">
               <div class="gen-actions"><button type="button" id="save-import">Save draft</button><a class="textlink" id="edit-import" href="studio.html" target="_blank" rel="noopener noreferrer">Open quiz editor ↗</a></div>
-              <small><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text when saving or editing</label></small>
+              <small><label><input type="checkbox" id="full-source" autocomplete="off"> Include all selected text in the draft or editor</label></small>
               <small id="review-policy"></small>
               <small>Drafts include only cited passages by default.</small>
             </div>
           </div>
           <div class="paper imported-paper" id="reading-side">
             <div class="reading-bar"><span class="eyebrow" id="reading-label">Article</span>
+              <button class="gen-link" id="reading-toggle" type="button" aria-expanded="true" aria-controls="web-passages">Hide reading</button>
               <a class="ref" id="original-article" target="_blank" rel="noopener noreferrer" hidden>Open original article ↗</a>
             </div>
             <h2 id="import-title"></h2>
+            <div id="reading-notice" hidden>
+              <div id="exam-jumps"></div>
+              <p>Reading hidden for practice. It will open for feedback. Choose <strong>Show reading</strong> to look now.</p>
+            </div>
             <div id="web-passages" role="region" aria-label="Source passages" tabindex="0"></div>
           </div>
         </article>
@@ -129,6 +138,7 @@
           <button type="button" aria-pressed="false" id="reviewed">Author reviewed</button>
         </div>
         <div id="practice"><modern-quiz-auto theme="light" data-source="#article-text" data-id="modernblog-auto-cache"></modern-quiz-auto></div>
+        <div id="lesson-saving" class="save-area"></div>
         <noscript>Enable JavaScript to generate questions from this lesson.</noscript>
         <small>Scores and spaced reviews stay in this browser. No sign-in or API key.</small>
         <small><a class="textlink" id="edit-quiz" href="studio.html?tutorial=auto">Edit these questions →</a></small>

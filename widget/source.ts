@@ -6,6 +6,8 @@ export type Block = {
   section?: string
   // Additional readable prose outside a detected article is available on request.
   outside?: boolean
+  // Keep uncertain OCR visible without using it as a question or an alternative.
+  reviewOnly?: boolean
 }
 
 export function topicsFor(quiz: Quiz, blocks: Block[]) {

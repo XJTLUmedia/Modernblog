@@ -1,18 +1,83 @@
-import type { TextItem } from 'pdfjs-dist/types/src/display/api'
+import type { PDFPageProxy, TextItem } from 'pdfjs-dist/types/src/display/api'
 import { normalize } from './model'
 import { sourceBlocks, type Block } from './source'
 
 type PDFLibrary = typeof import('pdfjs-dist')
+type Recognition = typeof import('./ocr')
+type Recognizer = ReturnType<Recognition['create']>
 let loading: Promise<PDFLibrary> | undefined
+let recognition: Promise<Recognition> | undefined
+
+class LocalBinaryData {
+  async fetch({ kind, filename }: { kind: string; filename: string }) {
+    const data = (globalThis as typeof globalThis & { ModernBlogPDFCodecs?: Record<string, string> }).ModernBlogPDFCodecs
+    if (kind !== 'wasmUrl' || !data || !Object.hasOwn(data, filename)) throw new Error('Unavailable PDF resource.')
+    return Uint8Array.from(atob(data[filename]), c => c.charCodeAt(0))
+  }
+}
 
 function loadScript(name: string) {
   return new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
     script.src = new URL(name, location.href).href
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Cannot load the local PDF reader. Check that the site files are together.'))
+    script.onload = () => { script.remove(); resolve() }
+    script.onerror = () => {
+      script.remove()
+      reject(new Error('Cannot load the local PDF reader. Check that the site files are together.'))
+    }
     document.head.append(script)
   })
+}
+
+async function loadRecognition() {
+  await loadScript('ocr.js')
+  const lib = (globalThis as typeof globalThis & { ModernBlogOCR?: Recognition }).ModernBlogOCR
+  if (!lib) throw new Error('Text recognition is unavailable.')
+  return lib
+}
+
+// Some scans contain a selectable page number, watermark or short header.
+// Do not rasterize ordinary short text pages just because they have few words.
+function brokenLayer(text: string) {
+  return /[\uFFFD\uE000-\uF8FF]{2,}|(?:\b[a-zA-Z] ){10,}|[a-zA-Z]{65,}/u.test(text)
+}
+
+async function needsRecognition(page: PDFPageProxy, text: string, lib: PDFLibrary) {
+  if (brokenLayer(text)) return true
+  if ((text.match(/\p{L}/gu)?.length || 0) >= 90) return false
+  const operations = await page.getOperatorList().catch(() => undefined)
+  if (!operations) return !text
+  if (!text && operations.fnArray.length) return true
+  return operations.fnArray.some((op, i) => {
+    const args = operations.argsArray[i]
+    if (op === lib.OPS.paintImageXObject) return args[1] * args[2] >= 100_000
+    if (op === lib.OPS.paintInlineImageXObject) return args[0].width * args[0].height >= 100_000
+    return false
+  })
+}
+
+async function rasterize(page: PDFPageProxy, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const { width, height } = page.getViewport({ scale: 1 })
+  // Aim for 300 dpi. Limit both dimensions and total pixels on large sheets.
+  const scale = Math.min(300 / 72, 4096 / Math.max(width, height), Math.sqrt(8_000_000 / (width * height)))
+  const viewport = page.getViewport({ scale })
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(viewport.width)
+  canvas.height = Math.ceil(viewport.height)
+  const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
+  if (!context) throw new Error('Canvas unavailable.')
+  const render = page.render({ canvas, viewport, background: 'white' })
+  const cancel = () => render.cancel()
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    await render.promise
+    signal.throwIfAborted()
+    return context.getImageData(0, 0, canvas.width, canvas.height)
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    canvas.width = canvas.height = 0
+  }
 }
 
 async function loadLibrary(): Promise<PDFLibrary> {
@@ -59,7 +124,7 @@ function pageText(items: TextItem[]) {
   return paragraphs
 }
 
-export async function pdfBlocks(file: File, signal: AbortSignal, status: (message: string) => void): Promise<Block[]> {
+export async function readPDF(file: File, signal: AbortSignal, status: (message: string) => void, forceOCR = false) {
   if (file.size > 32 * 1024 * 1024) throw new Error('Choose a PDF up to 32 MiB or export a smaller chapter.')
   status('Opening the PDF on this device…')
   loading ??= loadLibrary().catch(error => { loading = undefined; throw error })
@@ -69,13 +134,62 @@ export async function pdfBlocks(file: File, signal: AbortSignal, status: (messag
   signal.throwIfAborted()
   const task = lib.getDocument({
     data, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false,
-    useWasm: false, verbosity: 0,
+    BinaryDataFactory: LocalBinaryData, useWasm: true, verbosity: 0,
+    canvasMaxAreaInBytes: 32_000_000, maxImageSize: 64_000_000,
   })
   const cancel = () => { void task.destroy().catch(() => undefined) }
   signal.addEventListener('abort', cancel, { once: true })
   const blocks: Block[] = []
   const edges = new Map<string, Set<number>>()
   let chars = 0
+  let recognizer: Recognizer | undefined
+  let recognized = 0
+  const skipped: number[] = []
+  let unavailable = false
+
+  async function extract(sheet: PDFPageProxy, total: number) {
+    const page = sheet.pageNumber
+    const content = await sheet.getTextContent().catch(() => undefined)
+    signal.throwIfAborted()
+    const parts = content ? pageText(content.items.filter((item): item is TextItem => 'str' in item)) : []
+    const layer = parts.join(' ')
+    const original = { parts: parts.map(text => ({ text, reviewOnly: brokenLayer(text) })), scanned: false }
+    if (!forceOCR && content && !await needsRecognition(sheet, layer, lib)) return original
+
+    if (!unavailable) {
+      const message = 'Recognizing English text on page ' + page + ' of ' + total
+      status(message + '…')
+      try {
+        signal.throwIfAborted()
+        recognition ??= loadRecognition().catch(error => { recognition = undefined; throw error })
+        const engine = await recognition.catch(error => { unavailable = true; throw error })
+        const image = await rasterize(sheet, signal)
+        recognizer ??= engine.create(signal)
+        let last = 0
+        const result = await recognizer.read(image, value => {
+          const percent = Math.min(100, Math.floor(value))
+          if (percent >= last + 5 && !signal.aborted) {
+            last = percent
+            status(message + ' · ' + percent + '%')
+          }
+        })
+        const text = result.map(p => p.text).join(' ')
+        if (text.length >= 10 && /\p{L}{3}/u.test(text) &&
+            (forceOCR || brokenLayer(layer) || text.length > layer.length)) {
+          recognized++
+          return { parts: result, scanned: true }
+        }
+      } catch {
+        signal.throwIfAborted()
+        // A corrupt image must not prevent recognition on subsequent pages.
+        recognizer?.close()
+        recognizer = undefined
+      }
+    }
+    skipped.push(page)
+    return original
+  }
+
   try {
     const pdf = await task.promise
     if (pdf.numPages > 350) throw new RangeError('Choose a chapter of up to 350 pages.')
@@ -84,10 +198,9 @@ export async function pdfBlocks(file: File, signal: AbortSignal, status: (messag
       signal.throwIfAborted()
       status('Reading PDF page ' + page + ' of ' + pdf.numPages + '…')
       const sheet = await pdf.getPage(page)
-      const content = await sheet.getTextContent()
-      sheet.cleanup()
-      const parts = pageText(content.items.filter((item): item is TextItem => 'str' in item))
-      for (const [index, raw] of parts.entries()) {
+      const { parts, scanned } = await extract(sheet, pdf.numPages).finally(() => sheet.cleanup())
+      signal.throwIfAborted()
+      for (const [index, { text: raw, reviewOnly }] of parts.entries()) {
         const text = raw.replace(/^(?:Abstract|abstract|ABSTRACT)(?:\s*[:.\-–—])?\s+(?=[A-Z])/, '')
         // Do not make paper titles and author names into answers. Keep
         // back matter available to students who select all page text.
@@ -101,20 +214,29 @@ export async function pdfBlocks(file: File, signal: AbortSignal, status: (messag
           if (!edges.has(text)) edges.set(text, new Set())
           edges.get(text)!.add(page)
         }
-        blocks.push(...sourceBlocks({ text, section: 'Page ' + page + (references ? ' · References' : ''), outside: references }))
+        blocks.push(...sourceBlocks({ text, reviewOnly, section: 'Page ' + page + (scanned ? ' · OCR' : '') +
+          (references ? ' · References' : ''), outside: references }))
       }
       if (location.protocol === 'file:') await new Promise(resolve => setTimeout(resolve, 0))
     }
-    if (chars < 60) throw new RangeError('No readable PDF text found. For a scan, run text recognition first or paste your notes.')
-    return blocks.filter(b => (edges.get(b.text)?.size ?? 0) < 2)
+    const reading = blocks.filter(b => (edges.get(b.text)?.size ?? 0) < 2)
+    if (chars < 60 || !reading.length) throw new RangeError(unavailable
+      ? 'Could not start local text recognition. Check that ocr.js is beside the PDF reader and reload.'
+      : 'No readable PDF text found. Try a clearer, upright English scan or paste your notes.')
+    return { blocks: reading, recognized, skipped }
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof RangeError) throw error
     if (error instanceof Error && error.name === 'PasswordException')
       throw new Error('This PDF needs a password. Open it yourself and paste the text you can read.')
-    throw new Error('The PDF could not be read. Try a text-based PDF or paste the relevant passages.')
+    throw new Error('The PDF could not be read. Try a different copy or paste the relevant passages.')
   } finally {
+    recognizer?.close()
     signal.removeEventListener('abort', cancel)
     if (!signal.aborted) await task.destroy().catch(() => undefined)
   }
+}
+
+export async function pdfBlocks(file: File, signal: AbortSignal, status: (message: string) => void): Promise<Block[]> {
+  return (await readPDF(file, signal, status)).blocks
 }

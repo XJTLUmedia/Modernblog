@@ -1,12 +1,20 @@
 # ModernBlog learning widget
 
-Decision and implementation plan · updated 28 December 2026
+Decision and implementation plan · updated 29 December 2026
 
 ## Product decision
 
 Serve authors who already publish technical tutorials in Markdown. Give them a way to check what readers remember without migrating their sites or asking readers for credentials. A reader should be able to read the whole article, make a choice, see a correction, locate the evidence, and revisit missed questions. A publisher should be able to inspect every claim before publishing.
 
 Early feedback raised four problems. Migrating a blog is costly, readers do not want API keys, incorrect answers can teach mistakes and readers forget details over time. Judge the design by whether publishers can deploy it successfully and readers can verify the answers.
+
+## Source checks and scanned PDFs in 1.6
+
+The [generator](../widget/generate.ts) uses fixed questions about the author's words and explicit numerical or comparison rules. The [evidence checks](../widget/evidence.ts) require a unique anchor in the full reading. Only selected passages can supply options. The generator rejects co-occurring alternatives, aliases, abbreviations, overlapping phrases and close inflections using [Wink Porter2](https://github.com/winkjs/wink-porter2-stemmer). After the choices are shuffled it checks that only the keyed answer occurs in the cited sentence. For a blank, exactly one offered completion must reconstruct the quotation anywhere in the reading. These checks run on the retry too. For calculations and direct comparisons, the answer follows from the stated rule.
+
+[Research on distractors](https://arxiv.org/abs/2402.01512), [question filtering](https://arxiv.org/abs/2010.09598), [Learning to Distract](https://doi.org/10.1145/3340531.3411997) and an [item-writing study](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3177765) motivate separating candidate generation from acceptance. The checks establish a textual or numerical key. They cannot establish the truth of the source or catch every possible paraphrase. When a check fails, the generator omits the candidate instead of filling a quota.
+
+[PDF.js](https://github.com/mozilla/pdf.js) extracts selectable text. For scans, [Tesseract](https://research.google/pubs/an-overview-of-the-tesseract-ocr-engine/) runs in a local worker through [tesseract-wasm](https://github.com/robertknight/tesseract-wasm) using [English trained data](https://github.com/naptha/tessdata). The [recognizer](../widget/ocr.ts) keeps low-confidence text visible for correction. A sentence needs a mean word score of at least 0.90, a minimum of 0.72 and at least 0.86 for words with digits. If less than half the text qualifies, the entire page requires review. These are engineering cutoffs, not probabilities. The offline package includes the worker, language data and PDF image decoders.
 
 ## Detailed questions and review in 1.4
 

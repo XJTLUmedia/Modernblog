@@ -2,15 +2,15 @@
 
 [**Generate a quiz**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
 
-ModernBlog turns articles, lecture notes and text-based PDFs into quizzes in your browser. Choose **Find in article** after answering to highlight the evidence. No signup, model download or API key is required.
+ModernBlog turns articles, lecture notes and PDFs into quizzes in your browser. Choose **Find in article** after answering to highlight the evidence. No signup or API key is required.
 
-**In 1.5.0** · [Save quizzes by subject](https://xjtlumedia.github.io/Modernblog/#my-quizzes), mix questions across your readings, try **Recall first** or take an untimed **Practice exam**. Review mistakes, uncertain answers and starred questions. [Student guide and research](docs/student-study.md)
+**New in 1.6.0** · [Open a scanned English PDF](https://xjtlumedia.github.io/Modernblog/#install) and check uncertain text alongside the reading. Automatic questions and retries now check the answer choices against the source and skip unclear matches. [How the checks work](docs/learning-widget-plan.md#source-checks-and-scanned-pdfs-in-16)
 
 [![A graded CSS selector question on the left and the matching paragraph highlighted in the article on the right](docs/side-by-side.png)](https://xjtlumedia.github.io/Modernblog/#install)
 
 ## Try it
 
-- **Study your own material.** Choose **Open file** for a text-based PDF, Markdown, text, HTML or saved draft. Choose **Save to My quizzes** to keep the questions and cited passages in this browser. PDF extraction runs locally with [PDF.js](https://github.com/mozilla/pdf.js).
+- **Study your own material.** Choose **Open file** for a PDF, Markdown, text, HTML or saved draft. [PDF.js](https://github.com/mozilla/pdf.js) reads selectable text. Image-only pages use [Tesseract](https://github.com/robertknight/tesseract-wasm) locally. The file stays on your device.
 
 - **Read a public article.** [Open the generator](https://xjtlumedia.github.io/Modernblog/#install), choose a suggested article or enter a link and select **Generate quiz**. The optional Jina Reader setting shares the public URL with that service. [Import guide](docs/publishing.md#generate-a-quiz-from-a-link)
 - **Study a page you have open.** [Install the unpacked extension](docs/publishing.md#browser-extension). Open an article, sign in if needed and click ModernBlog. Supported browsers keep the original on the right. The quiz updates as the page reveals more paragraphs. It can only use readable text.
@@ -39,6 +39,8 @@ Put this line in your article layout once. You do not need to write questions or
 
 ## Practice and review
 
+[Save quizzes by subject](https://xjtlumedia.github.io/Modernblog/#my-quizzes), mix questions across readings, try **Recall first** or take an untimed **Practice exam**. Review mistakes, uncertain answers and starred questions. [Student guide and research](docs/student-study.md)
+
 Open **Choose passages** to focus on a section. Select **Detailed questions only** to skip fill-in-the-blanks or **Uncited only** for material the current quiz missed. Generate the quiz again to apply your selection.
 
 Check your score and open **Review answers** for corrections. **Follow-up quiz** revisits missed questions with a different prompt when available. First attempts stay separate from retries. **Review schedule** shows when to practice each question again.
@@ -49,9 +51,9 @@ Scores, stars and review dates stay in this browser. Reopen the same article, sa
 
 The generator uses [Compromise](https://github.com/spencermountain/compromise) to identify English subjects, verbs and noun phrases. It looks for explicit relationships, pairs comparable choices from the selection, and can ask readers to apply a numerical limit to nearby values. [Wink](https://github.com/winkjs/wink-distance) helps filter similar sentences. [YAKE](https://doi.org/10.1016/j.ins.2019.09.013), emphasized terms and inline code supply additional candidates. On unmarked publisher pages it can use [Mozilla Readability](https://github.com/mozilla/readability) on a detached text copy. Each question and its follow-up share one quotation from a unique paragraph.
 
-The automatic bundle is about **196 KiB gzipped**, including the language parser, reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. The generator loads PDF.js separately when you open a PDF.
+The automatic bundle is about **199 KiB gzipped**, including the language parser, reader and [FSRS](https://github.com/open-spaced-repetition/ts-fsrs) review scheduling. The generator loads PDF.js when you open a PDF. English OCR loads only when needed. The offline ZIP includes the engine and language data.
 
-Automatic questions work best on English prose that explains how things work. The rules can miss context or suggest ambiguous choices. The generator can fall back to term completion, return fewer questions, or skip a page with too little usable prose. Review important material in the editor. Answer keys ship with the page, so use this for practice.
+For wording questions, only the keyed choice may occur in the cited sentence. A fill-in-the-blank must have exactly one offered completion in the full reading. Explicit comparisons and calculations use the stated relationship or numbers. The generator can return fewer questions when the evidence is insufficient. Check source accuracy and OCR before sharing. Answer keys ship with the page, so use this for practice.
 
 For reviewed quizzes, the [reader alone](https://xjtlumedia.github.io/Modernblog/modern-quiz.js) is about 31 KiB gzipped. The editor supports manual questions, follow-ups, local drafts and optional AI-assisted drafts.
 

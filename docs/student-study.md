@@ -4,12 +4,18 @@
 
 ## Start with your material
 
-1. Choose **Open file** for a text-based PDF, Markdown, plain text, HTML or an exported draft. You can also paste notes or enter a public article URL. File contents stay on your device. URL imports use the [sources and settings in the import guide](publishing.md#generate-a-quiz-from-a-link).
+1. Choose **Open file** for a PDF, Markdown, plain text, HTML or an exported draft. You can also paste notes or enter a public article URL. File contents stay on your device. URL imports use the [sources and settings in the import guide](publishing.md#generate-a-quiz-from-a-link).
 2. Open **Choose passages**. Select headings, PDF pages or individual paragraphs. Choose **Detailed questions only** to avoid fill-in-the-blanks, including on retries. Select **Generate quiz**. The requested number is an upper limit. A short selection can yield fewer questions or none.
 3. Select **Save to My quizzes**, name the quiz and optionally add a subject. Only the questions, their cited paragraphs, headings and quiz details are kept in the library. Reopen the source to work through uncited material.
 4. To bring a quiz from the browser extension into the library, choose **Save draft with source passages** in the extension, then **Open file** on the generator. Downloaded drafts carry the questions, answer keys and sources. They exclude scores and review dates.
 
-The generator extracts selectable text from PDFs up to 32 MiB, 350 pages and 500,000 characters. It tries to remove repeated headers and footers. References are usually outside the default selection. Check the reading pane for missing or reordered columns, tables, equations and hyphenation. Scans need text recognition first. Paste corrected passages if necessary.
+## Study a scanned PDF
+
+Open a PDF up to 32 MiB, 350 pages and 500,000 extracted characters. The generator reads selectable text first. It recognizes printed English on image-only pages in your browser and marks those pages **OCR**. The offline site also includes recognition. Large scans take longer. **Cancel** stops the import.
+
+If a PDF already contains a damaged text layer, select **Run English OCR on every PDF page** before reopening it. Check names, numbers, columns, tables, formulas and hyphenation against the original. Upright printed pages work best. Handwriting, faded type and complex layouts can require manual transcription.
+
+Passages marked **Needs review** are visible but excluded from automatic questions and choices. Select **Check text** in the reading pane, correct the passage and choose **Use checked text and regenerate**. This updates the open reading and keeps your selection. The PDF and previously saved quizzes stay unchanged. Save the new quiz or draft to keep the result. Full-text drafts retain the review flags.
 
 ## Choose how to practice
 
@@ -45,4 +51,4 @@ To delete both progress and saved material, open the original quiz, choose **Res
 | [Butler and colleagues](https://pubmed.ncbi.nlm.nih.gov/18605878/) found value in feedback on low-confidence correct responses. [Pro-f-quiz](https://arxiv.org/abs/2305.15996) reports student reflections on formative feedback. | Let students revisit a correct guess and check evidence. Self-reports and results from a particular class cannot establish a grade benefit here. |
 | [Research on delaying answer options](https://eric.ed.gov/?id=EJ1401428) examined vocabulary learning. [Student feedback preferences](https://doi.org/10.61669/001c.77262) were studied in quantitative assessments. | Offer recall before choices and two feedback timings. No automatic grading of free text. |
 | An [SSRN accounting study](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4787947) considers practice and organization. [Anki](https://docs.ankiweb.net/filtered-decks.html) and [Quizlet](https://help.quizlet.com/hc/en-us/articles/360048803491-Using-Progress-for-targeted-studying) offer targeted study workflows. | Organize readings by subject and mix selected questions. These sources inform design. Demand from ModernBlog users has not been measured. |
-| A [survey of distractor generation](https://arxiv.org/abs/2402.01512) discusses alternative quality. [PDF.js](https://github.com/mozilla/pdf.js) supports local text extraction. | Prefer explicit relationships, sequence constraints and supported calculations. The local English rules can still miss context, misread layouts or present ambiguous alternatives. Check a quotation and edit the draft before sharing. |
+| A [survey of distractor generation](https://arxiv.org/abs/2402.01512) discusses alternative quality. [PDF.js](https://github.com/mozilla/pdf.js) and [Tesseract](https://github.com/robertknight/tesseract-wasm) support local extraction. | Questions use exact wording, explicit comparisons or stated numbers. The generator checks the main question and retry separately. Review the original source before sharing. |

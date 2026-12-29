@@ -6,9 +6,9 @@ import { normalize, parseQuiz, type Quiz } from './model'
 import { readPassages } from './passages'
 import { sourceBlocks, type Block } from './source'
 import { draftBlocks, draftLimit } from './save-draft'
-import { pdfBlocks } from './pdf-file'
+import { readPDF } from './pdf-file'
 
-export type Reading = { title: string; blocks: Block[]; via: string; draft?: Quiz; answerId?: number }
+export type Reading = { title: string; blocks: Block[]; via: string; draft?: Quiz; answerId?: number; notice?: string }
 export const byteLimit = 2 * 1024 * 1024
 
 export class ImportError extends Error {
@@ -134,12 +134,20 @@ export function textReading(raw: string, fallback: string, via: string, plain = 
   return reading(heading || fallback, blocks, via)
 }
 
-export async function fileReading(file: File, signal = new AbortController().signal, status: (message: string) => void = () => {}): Promise<Reading> {
+export async function fileReading(file: File, signal = new AbortController().signal,
+  status: (message: string) => void = () => {}, forceOCR = false): Promise<Reading> {
   const title = file.name.replace(/\.[a-z]+$/i, '')
   if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
     try {
-      const blocks = await pdfBlocks(file, signal, status)
-      return { title: normalize(title).slice(0, 180) || 'PDF notes', blocks, via: 'Local PDF' }
+      const { blocks, recognized, skipped } = await readPDF(file, signal, status, forceOCR)
+      const notice = [
+        recognized ? 'Check pages marked OCR against the original scan, especially names and numbers.' : '',
+        skipped.length ? 'No new text recognized on ' + (skipped.length === 1 ? 'page ' : 'pages ') +
+          skipped.slice(0, 10).join(', ') + (skipped.length > 10 ? ' and ' + (skipped.length - 10) + ' more' : '') +
+          '. Any selectable text was kept.' : '',
+      ].filter(Boolean).join(' ')
+      const via = 'Local PDF' + (recognized ? ' · OCR on ' + recognized + (recognized === 1 ? ' page' : ' pages') : '')
+      return { title: normalize(title).slice(0, 180) || 'PDF notes', blocks, via, notice }
     } catch (error) {
       signal.throwIfAborted()
       throw new ImportError(error instanceof Error ? error.message : 'Unable to read this PDF. Try pasting its text.')

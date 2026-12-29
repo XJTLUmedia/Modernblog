@@ -5,7 +5,7 @@ import type { SourcePicker } from './source-picker'
 import { generateSelection } from './generate'
 import { Library, importId, type StudySession } from './library'
 import type { ExamStep, ModernQuiz } from './reader'
-import { selectedBlocks, topicsFor, type Block, type Scope } from './source'
+import { passageKeys, selectedBlocks, topicsFor, type Block, type Scope } from './source'
 import { normalize, parseQuiz, type Quiz } from './model'
 import { fileReading, ImportError, textReading, type Reading } from './import-article'
 import { draftData, saveDraft } from './save-draft'
@@ -16,6 +16,7 @@ const form = byId<HTMLFormElement>('generate-form')
 const address = byId<HTMLInputElement>('article-url')
 const text = byId<HTMLTextAreaElement>('article-input')
 const picker = byId<HTMLInputElement>('article-file')
+const forceOCR = byId<HTMLInputElement>('force-ocr')
 const allowReader = byId<HTMLInputElement>('allow-reader')
 const retry = byId<HTMLButtonElement>('use-reader')
 const recovery = byId('recovery')
@@ -127,6 +128,8 @@ function resetResult() {
   includeText.checked = false
   byId('web-quiz').replaceChildren()
   byId('web-passages').replaceChildren()
+  byId('import-notice').textContent = ''
+  byId('import-notice').hidden = true
   byId('save-import').onclick = null
   editLink.onclick = null
   editLink.href = 'studio.html'
@@ -159,7 +162,37 @@ function draftActions(quiz: Quiz, blocks: Block[]) {
   }
 }
 
-function show(article: Reading, url?: URL, session?: StudySession) {
+function reviewText(block: Block, limit: number, apply: (text: string) => void) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'review-text'
+  dialog.setAttribute('aria-labelledby', 'check-passage')
+  render(html`<form method="dialog" @submit=${(event: SubmitEvent) => {
+    event.preventDefault()
+    const field = dialog.querySelector('textarea')!
+    const value = normalize(field.value)
+    if (!value || value.length > limit) {
+      field.setCustomValidity('Enter between 1 and ' + limit + ' characters.')
+      field.reportValidity()
+      return
+    }
+    dialog.close()
+    apply(value)
+  }}>
+    <h2 id="check-passage">Check the text</h2>
+    <label>${block.section} · Compare this passage with the original PDF before using it.
+      <textarea rows="7" required autofocus maxlength=${limit} .value=${block.text}
+        @input=${(e: Event) => (e.target as HTMLTextAreaElement).setCustomValidity('')}></textarea>
+    </label>
+    <small>Changes apply to this reading. The original file stays on your device.</small>
+    <div class="gen-actions"><button type="button" class="gen-link" @click=${() => dialog.close()}>Cancel</button>
+      <button type="submit" class="action">Use checked text and regenerate</button></div>
+  </form>`, dialog)
+  dialog.onclose = () => dialog.remove()
+  imported.append(dialog)
+  dialog.showModal()
+}
+
+function show(article: Reading, url?: URL, session?: StudySession, initialScope?: Scope) {
   const saveProgress = !!session || remember.checked
   byId('review-policy').textContent = saveProgress
     ? 'Reopen this draft or generate the same questions here to resume your reviews.'
@@ -168,6 +201,10 @@ function show(article: Reading, url?: URL, session?: StudySession) {
   sources.blocks = article.blocks
   sources.snapshot = !!article.draft
   const credits = byId('gen-credits')
+  const notice = [article.notice, article.blocks.some(b => b.reviewOnly)
+    ? 'Questions skip uncertain passages. Choose “Check text” in the reading to correct and include one.' : ''].filter(Boolean).join(' ')
+  byId('import-notice').textContent = notice
+  byId('import-notice').hidden = !notice
   byId('import-title').textContent = article.title
   source.hidden = !url
   if (url) {
@@ -190,6 +227,30 @@ function show(article: Reading, url?: URL, session?: StudySession) {
       }
       const p = document.createElement('p')
       p.textContent = block.text
+      if (block.reviewOnly) {
+        const review = document.createElement('button')
+        review.type = 'button'
+        review.className = 'check-text'
+        review.textContent = 'Check text'
+        review.onclick = () => {
+          const size = article.blocks.reduce((n, b) => n + b.text.length, 0)
+          reviewText(block, Math.min(1800, 500000 - size + block.text.length), value => {
+            block.text = value
+            block.reviewOnly = false
+            // Passage keys include the original text. Retain the same selected
+            // blocks when their text changes, including repeated passages.
+            const keys = passageKeys(article.blocks)
+            const next = scope.passages && scope.passages !== 'page'
+              ? { ...scope, passages: new Set(blocks.map(b => keys.get(b)!)) } : scope
+            const offset = passages.scrollTop
+            resetResult()
+            show({ ...article, draft: undefined }, undefined, undefined, next)
+            passages.scrollTop = offset
+            passages.focus({ preventScroll: true })
+          })
+        }
+        reading.append(review)
+      }
       reading.append(p)
     }
     foldReading(false)
@@ -239,7 +300,9 @@ function show(article: Reading, url?: URL, session?: StudySession) {
       byId('save-import').onclick = editLink.onclick = null
       const warning = document.createElement('p')
       warning.setAttribute('role', 'alert')
-      warning.textContent = err instanceof Error ? err.message : 'Choose more passages to generate questions.'
+      warning.textContent = blocks.some(b => b.reviewOnly)
+        ? 'Too little reliable text in this selection. Choose “Check text” beside a passage or select clearer pages.'
+        : err instanceof Error ? err.message : 'Choose more passages to generate questions.'
       byId('web-quiz').replaceChildren(warning)
       status(warning.textContent, 'error')
       return false
@@ -247,7 +310,7 @@ function show(article: Reading, url?: URL, session?: StudySession) {
   }
   sources.applyScope = renderQuiz
   byId('web-sources').replaceChildren(...(session?.links ? [] : [sources]))
-  renderQuiz(article.draft ? { passages: 'page' } : {}, article.draft)
+  renderQuiz(initialScope ?? (article.draft ? { passages: 'page' } : {}), article.draft)
   sample.hidden = true
   imported.hidden = false
   endSplit = splitReader(byId('quiz-side'), byId('reading-side'))
@@ -270,7 +333,7 @@ async function run(file?: File, readerOnly = false) {
     let article: Reading
     if (file) {
       status('Opening the file in your browser…')
-      article = await fileReading(file, signal, message => { if (!signal.aborted) status(message) })
+      article = await fileReading(file, signal, message => { if (!signal.aborted) status(message) }, forceOCR.checked)
     } else if (mode === 'text') {
       article = textReading(text.value, 'Pasted article', 'Pasted text')
     } else {

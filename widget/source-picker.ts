@@ -117,7 +117,7 @@ export class SourcePicker extends LitElement {
           <label class="passage">
             <input type="checkbox" .checked=${live(this.includes(block))}
               @change=${(e: Event) => this.choose([block], (e.target as HTMLInputElement).checked)}>
-            <span><b>${start + i + 1}.</b> ${citations.has(block)
+            <span><b>${start + i + 1}.</b> ${block.reviewOnly ? 'Needs review · ' : ''}${citations.has(block)
               ? html`<strong class="cited">Q${citations.get(block)!.join(', Q')}</strong> ` : nothing}${block.text}</span>
           </label>` : nothing) : nothing}
       </div>`

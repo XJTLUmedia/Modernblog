@@ -1,4 +1,4 @@
-import { build } from 'esbuild'
+import { build, transform } from 'esbuild'
 import { zipSync } from 'fflate'
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,24 @@ const copyText = async (from, to) => writeFile(to, await textFile(from))
 const license = await textFile(path.join(root, 'LICENSE'))
 const all = new Map([['ModernBlog', license]])
 
+// A classic script can load from an extracted ZIP even when fetch(file:) and
+// module workers are unavailable. Keep every OCR byte out of the normal reader.
+const wasm = path.join(root, 'node_modules/tesseract-wasm/dist')
+const packed = async file => JSON.stringify(gzipSync(await readFile(file), { level: 9 }).toString('base64'))
+// Emscripten resolves the core's URL eagerly even with wasmBinary supplied.
+// A blob: URL has no relative base. Give the bundled worker a valid local base.
+const worker = await transform(await textFile(path.join(wasm, 'tesseract-worker.js')), {
+  minify: true, legalComments: 'inline', define: { 'location.href': '"file:///tesseract-worker.js"' },
+})
+const recognition = {
+  'import.meta.url': '""',
+  __OCR_WORKER__: JSON.stringify(worker.code),
+  __OCR_WASM__: await packed(path.join(wasm, 'tesseract-core.wasm')),
+  __OCR_FALLBACK__: await packed(path.join(wasm, 'tesseract-core-fallback.wasm')),
+  __OCR_ENGLISH__: JSON.stringify((await readFile(path.join(root,
+    'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'))).toString('base64')),
+}
+
 for (const [source, name] of [
   ['reader', 'modern-quiz'],
   ['auto', 'modern-quiz-auto'],
@@ -25,6 +43,7 @@ for (const [source, name] of [
   ['study', 'study'],
   ['studio', 'studio'],
   ['generator', 'generator'],
+  ['ocr', 'ocr'],
 ]) {
   const inExtension = ['toolbar', 'study', 'capture'].includes(source)
   const bundle = await build({
@@ -32,12 +51,14 @@ for (const [source, name] of [
     entryPoints: ['widget/' + source + '.ts'],
     bundle: true,
     format: 'iife',
+    globalName: source === 'ocr' ? 'ModernBlogOCR' : undefined,
     target: 'es2022',
     minify: true,
     legalComments: 'inline',
     write: false,
     metafile: true,
     define: {
+      ...(source === 'ocr' ? recognition : {}),
       'process.env.NODE_ENV': '"production"',
       __MODERNBLOG_EXTENSION__: String(inExtension),
     },
@@ -71,8 +92,11 @@ async function zipFiles(dir, files, dest) {
   await writeFile(dest, zipSync(inputs, { level: 9 }))
 }
 await zipFiles(toolbar, [...extensionFiles, 'quiz-page.js', 'capture.js', 'study.js'], path.join(output, 'modernblog-extension.zip'))
-// Load PDF.js only on file import. The classic bundles also work from the
-// extracted offline ZIP where browsers usually disallow local module workers.
+// PDF.js needs its own decoders for CCITT, JBIG2 and JPEG 2000 page images.
+// Expose only the bundled binaries to its BinaryDataFactory, including offline.
+const codecs = {}
+for (const file of ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm'])
+  codecs[file] = (await readFile(path.join(root, 'node_modules/pdfjs-dist/wasm', file))).toString('base64')
 for (const entry of ['pdf', 'pdf.worker']) {
   await build({
     absWorkingDir: root,
@@ -80,9 +104,17 @@ for (const entry of ['pdf', 'pdf.worker']) {
     outfile: path.join(output, entry + '.js'),
     format: 'iife', target: 'es2022', minify: true, legalComments: 'inline',
     define: { 'import.meta.url': '""' },
+    footer: entry === 'pdf' ? { js: 'globalThis.ModernBlogPDFCodecs=' + JSON.stringify(codecs) + ';' } : undefined,
   })
 }
 all.set('node_modules/pdfjs-dist', await textFile(path.join(root, 'node_modules/pdfjs-dist/LICENSE')))
+for (const file of ['JBIG2', 'OPENJPEG', 'QCMS', 'PDFJS_JBIG2', 'PDFJS_OPENJPEG', 'PDFJS_QCMS'])
+  all.set('pdfjs-dist/wasm/' + file, await textFile(path.join(root, 'node_modules/pdfjs-dist/wasm/LICENSE_' + file)))
+all.set('Leptonica 1.83.1 · https://github.com/DanBloomberg/leptonica',
+  await textFile(path.join(root, 'widget/leptonica-license.txt')))
+all.set('Tesseract OCR 5.3.0 · https://github.com/tesseract-ocr/tesseract\n' +
+  'English trained data · https://github.com/naptha/tessdata (4.0.0_best_int)\n' +
+  'Comlink · Copyright 2019 Google LLC', await textFile(path.join(root, 'node_modules/comlink/LICENSE')))
 const notices = Array.from(all, ([name, body]) => name + '\n\n' + body).join('\n\n')
 await writeFile(path.join(output, 'licenses.txt'), notices)
 for (const file of [
@@ -143,6 +175,7 @@ const staticFiles = [
   'generator.js',
   'pdf.js',
   'pdf.worker.js',
+  'ocr.js',
   'licenses.txt',
   'preview.png',
   'walkthrough.mp4',

@@ -28,7 +28,7 @@
 #install .gen-link { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
 .gen-entry { flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 .gen-entry > div { flex: 1; min-width: 0; }
-.gen-entry input, .gen-entry textarea {
+.gen-entry input, .gen-entry textarea, .review-text textarea {
   width: 100%; padding: 13px 15px; border-radius: 11px; line-height: 1.45;
   border: 1px solid #c6c3d1; font-size: 16px; background: #fdfdfd; display: block;
 }
@@ -65,6 +65,12 @@
   max-height: min(52vh, 475px); padding-right: 10px; border-radius: 5px;
 }
 #web-passages p { scroll-margin-block: 30px; }
+.check-text { font: 600 13px/1.45 system-ui, sans-serif; color: #79400a; background: #fff1d6; padding: 4px 9px; border: 1px solid #eac88f; border-radius: 7px; }
+.check-text + p { border-left: 3px solid #eac88f; padding-left: 12px; margin-top: 6px; }
+.review-text { width: min(540px, 93vw); border: 1px solid var(--line); border-radius: 18px; color: var(--ink); padding: clamp(16px, 3vw, 28px); }
+.review-text::backdrop { background: #21194080; }
+.review-text label { display: block; margin-top: 14px; }
+.review-text textarea { margin: 12px 0; resize: vertical; }
 #web-passages h3 { margin: 24px 0 10px; }
 #web-passages h3:first-child { margin-top: 0; }
 #web-quiz [role=alert] { padding: 12px; color: #85382d; background: #fff5f0; border-radius: 10px; }

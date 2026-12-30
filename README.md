@@ -1,5 +1,7 @@
 # ModernBlog · Read an article beside a quiz
 
+[![Launch Llama Tools](https://tools.launchllama.co/featured-badge.png?v=2)](https://tools.launchllama.co/products/modernblog) · [Launch MCP](https://launchmcp.co/?utm_source=badge&utm_medium=referral)
+
 [**Generate a quiz**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
 
 ModernBlog turns articles, lecture notes and PDFs into quizzes in your browser. Choose **Find in article** after answering to highlight the evidence. No signup or API key is required.

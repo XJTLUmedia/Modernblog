@@ -1,7 +1,5 @@
 # ModernBlog · Read an article beside a quiz
 
-[![Launch Llama Tools](https://tools.launchllama.co/featured-badge.png?v=2)](https://tools.launchllama.co/products/modernblog) · [Launch MCP](https://launchmcp.co/?utm_source=badge&utm_medium=referral)
-
 [**Generate a quiz**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
 
 ModernBlog turns articles, lecture notes and PDFs into quizzes in your browser. Choose **Find in article** after answering to highlight the evidence. No signup or API key is required.
@@ -81,3 +79,8 @@ The original [Next.js blog and MCP server](docs/blog-platform.md) remain availab
 [Did the widget work on your site?](https://github.com/XJTLUmedia/Modernblog/issues/new?template=publisher-feedback.yml) Tell us your publishing tool and where you got stuck. A public article link is welcome if you can share it. Leave private article text and credentials out of issues.
 
 [MIT license](LICENSE) · [Third-party notices](https://xjtlumedia.github.io/Modernblog/licenses.txt)
+
+<p align="center">
+  <a href="https://tools.launchllama.co/products/modernblog" target="_blank" rel="noopener noreferrer"><img src="https://tools.launchllama.co/featured-badge.png?v=2" alt="Launch Llama Tools" width="200" height="52" /></a>
+  <a href="https://launchmcp.co/mcp/servers/xjtlumedia/modernblog?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="https://launchmcp.co/featured-badge.png?v=1" alt="Featured on Launch MCP" width="200" height="52" /></a>
+</p>

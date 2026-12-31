@@ -16,14 +16,16 @@
 </head>
 <body>
   <nav aria-label="Main"><a class="brand" href="./index.html"><img src="mark.svg" width="32" height="32" alt="">ModernBlog</a>
-    <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog"><span>Star on </span>GitHub ↗</a>
-    <a class="action" href="#embed">Get the widget <span aria-hidden="true">→</span></a>
+    <a class="navlink" href="https://github.com/XJTLUmedia/Modernblog">GitHub ↗</a>
+    <a class="action" href="#sample-lesson" data-try-example>Try an example <span aria-hidden="true">→</span></a>
   </nav>
   <main>
     <section class="intro">
       <h1>Your article,<br><em>now a quiz.</em></h1>
       <div><p>Turn articles, notes and scanned PDFs into practice questions. Check each answer against the reading, take a practice exam and revisit what you missed.</p>
-        <div class="links"><a class="textlink" href="#install">Generate a quiz ↓</a><a class="textlink" href="#my-quizzes" id="my-link">My quizzes</a><a class="textlink" href="studio.html">Quiz editor →</a></div></div>
+        <div class="links intro-actions"><a class="action" href="#sample-lesson" data-try-example>Try the live quiz →</a><a class="textlink" href="#install">Use my own reading ↓</a></div>
+        <p class="first-run-note">The example is ready to answer. No upload, account or API key.</p>
+        <div class="links"><a class="textlink" href="#my-quizzes" id="my-link">My quizzes</a><a class="textlink" href="#embed">Add to my blog</a><a class="textlink" href="studio.html">Quiz editor →</a></div></div>
     </section>
     <section id="install" aria-labelledby="generate-title">
       <div class="generator">
@@ -31,6 +33,7 @@
           <h2 id="generate-title">Automatic quiz generator</h2>
           <button class="library-toggle" type="button" id="library-toggle" aria-expanded="false" aria-controls="my-quizzes">My quizzes</button>
         </div>
+        <p class="gen-hint generator-start">Start with a paragraph of notes, a readable PDF or a public article URL. <a class="textlink" href="#sample-lesson" data-try-example>Prefer to try the ready-made lesson?</a></p>
         <div id="my-quizzes" hidden></div>
         <form id="generate-form" novalidate>
           <div class="gen-tabs" role="group" aria-label="Article source">
@@ -144,6 +147,13 @@
         </div>
         <div id="practice"><modern-quiz-auto theme="light" data-source="#article-text" data-id="modernblog-auto-cache"></modern-quiz-auto></div>
         <div id="lesson-saving" class="save-area"></div>
+        <div class="first-run-card">
+          <strong>Try the whole learning loop</strong>
+          <ol><li>Answer without looking at the reading.</li><li>Check the explanation and choose <strong>Find in article</strong>.</li><li>Practice missed questions, then check <strong>Review schedule</strong>.</li></ol>
+          <p>To keep this quiz together with your own readings, choose <strong>Save to My quizzes</strong> above, name the quiz and revisit it from <strong>My quizzes</strong>.</p>
+          <a class="action" href="#install">Make a quiz from my notes →</a>
+          <p class="trial-feedback"><a class="textlink" href="https://github.com/XJTLUmedia/Modernblog/issues/new?template=learner-feedback.yml">Tell us what worked or got in the way ↗</a></p>
+        </div>
         <noscript>Enable JavaScript to generate questions from this lesson.</noscript>
         <small>Scores and spaced reviews stay in this browser. No sign-in or API key.</small>
         <small><a class="textlink" id="edit-quiz" href="studio.html?tutorial=auto">Edit these questions →</a></small>

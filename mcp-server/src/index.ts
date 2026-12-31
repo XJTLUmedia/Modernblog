@@ -21,6 +21,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { createRequire } from "node:module";
 import { ApiClient, type UserSession } from "./client.js";
 import { ALL_TOOLS, type ToolDef } from "./tools.js";
 
@@ -32,7 +33,7 @@ const api = new ApiClient({ baseUrl: BLOG_API_URL });
 // Create MCP server
 const server = new McpServer({
   name: "personal-blog",
-  version: "1.0.0",
+  version: createRequire(import.meta.url)("../package.json").version,
 });
 
 /**
@@ -92,6 +93,9 @@ async function executeTool(
         : undefined,
     }, null, 2);
   }
+
+  // An attempted account switch must never inherit a previous account's privileges.
+  if (["auth_login", "auth_register"].includes(toolDef.name)) api.clearSession();
 
   // Resolve path
   const path =
@@ -155,7 +159,9 @@ async function executeTool(
   // ── Post-call session management ──────────────────────────────
 
   // After login: capture user session from response
-  if (["auth_login", "auth_register"].includes(toolDef.name) && isSuccessfulLogin(result)) {
+  if (["auth_login", "auth_register"].includes(toolDef.name) &&
+      (!isSuccessfulLogin(result) || !api.isAuthenticated())) api.clearSession();
+  if (["auth_login", "auth_register"].includes(toolDef.name) && isSuccessfulLogin(result) && api.isAuthenticated()) {
     const loginData = result as Record<string, unknown>;
     const user = loginData.user as Record<string, unknown>;
     api.setSession({
@@ -219,6 +225,7 @@ for (const toolDef of ALL_TOOLS) {
           content: [{ type: "text" as const, text: resultText }],
         };
       } catch (err: unknown) {
+        if (["auth_login", "auth_register", "auth_logout", "auth_check"].includes(toolDef.name)) api.clearSession();
         const message = err instanceof Error ? err.message : String(err);
         return {
           content: [

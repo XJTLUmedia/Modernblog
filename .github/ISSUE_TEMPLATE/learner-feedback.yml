@@ -1,0 +1,42 @@
+name: Learner feedback
+description: Tell us which step in reading, answering, saving or returning worked or got in the way.
+title: "[Learning] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Please don't include private reading material, personal information or credentials.
+        Tell us about a particular short trial; no account data or screenshots are required.
+  - type: dropdown
+    id: stage
+    attributes:
+      label: How far did you get?
+      options:
+        - I saw the example but did not answer a question
+        - I answered a question in the ready-made example
+        - I tried my own reading but could not generate a quiz
+        - I generated a quiz from my own reading
+        - I saved a quiz but have not returned to it
+        - I returned to review a saved quiz on a later day
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Which kind of reading did you try?
+      options:
+        - Built-in example
+        - Pasted notes or Markdown
+        - Readable PDF or scanned PDF
+        - Public article link
+        - Open browser tab (extension)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: What worked, and what got in the way?
+      description: If a specific action failed, share the button or error wording, without posting private material.
+    validations:
+      required: true

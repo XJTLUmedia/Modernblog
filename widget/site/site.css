@@ -512,3 +512,26 @@ modern-quiz-auto {
   gap: 8px 26px;
   flex-wrap: wrap;
 }
+
+
+/* A short first-run path: ready-made practice, then the reader's own material. */
+.intro .intro-actions { align-items: center; gap: 12px 18px; }
+.intro p.first-run-note { margin: 10px 0 18px; font-size: 13px; }
+.generator-start { margin: 6px 0 14px; }
+.first-run-card {
+  margin: 22px 0 0;
+  padding: 15px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.first-run-card ol { margin: 8px 0 10px; padding-left: 20px; }
+.first-run-card li + li { margin-top: 5px; }
+.first-run-card p { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
+.first-run-card .action { text-align: center; }
+.first-run-card p.trial-feedback { margin: 10px 0 0; }
+.first-run-card p.trial-feedback a { font-size: 13px; }
+#sample-lesson, #install { scroll-margin-top: 15px; }

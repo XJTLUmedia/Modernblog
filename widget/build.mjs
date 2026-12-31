@@ -130,6 +130,13 @@ for (const file of [
   'studio.css',
   'generator.css',
 ]) {
+  // PNG is binary; UTF-8 normalization corrupts the Launch Llama badge.
+  const copy = file.endsWith('.png') ? copyFile : copyText
+  await copy(path.join(root, 'widget/site', file), path.join(output, file))
+}
+const demoFiles = ['demos/study.css', 'demos/cell-transport/index.html', 'demos/transcript-review/index.html']
+for (const file of demoFiles) {
+  await mkdir(path.dirname(path.join(output, file)), { recursive: true })
   await copyText(path.join(root, 'widget/site', file), path.join(output, file))
 }
 await writeFile(path.join(output, '.nojekyll'), '')
@@ -182,6 +189,7 @@ const staticFiles = [
   'preview.png',
   'walkthrough.mp4',
   'modernblog-extension.zip',
+  ...demoFiles,
 ]
 const extension = JSON.parse(await readFile(path.join(toolbar, 'manifest.json'), 'utf8'))
 await zipFiles(output, staticFiles, path.join(root, 'build/modernblog-widget-v' + extension.version + '.zip'))

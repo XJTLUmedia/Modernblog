@@ -56,6 +56,10 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
+## Connection safety
+
+Use an HTTPS blog API URL for remote hosts; HTTP is allowed only on localhost for development. The client refuses redirects, applies a 30-second request timeout and clears stale privileges on rejected authentication or a failed logout. Only use the MCP with a blog server you control. Execute `npm run test:client` before updating the npm package.
+
 ## Authentication Flow
 
 The MCP server maintains a persistent session. To use authenticated endpoints:

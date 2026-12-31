@@ -72,7 +72,7 @@ export const authCheck = {
  */
 export const authWhoami = {
     name: "auth_whoami",
-    description: "Show the current MCP session state: authenticated status, admin status, user info, and raw cookies. Does not call the blog API — reports local session only.",
+    description: "Show the current MCP session state: authenticated status, admin status, and user info. Does not call the blog API — reports local session only.",
     inputSchema: z.object({}),
     method: "GET",
     path: "__local__/whoami",

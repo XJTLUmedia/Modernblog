@@ -1,6 +1,6 @@
 # ModernBlog · Read an article beside a quiz
 
-[**Generate a quiz**](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
+[**Try the live quiz (no setup)**](https://xjtlumedia.github.io/Modernblog/#sample-lesson) · [Generate a quiz](https://xjtlumedia.github.io/Modernblog/#install) · [Download the extension](https://xjtlumedia.github.io/Modernblog/modernblog-extension.zip) · [Open the editor](https://xjtlumedia.github.io/Modernblog/studio.html) · [Download the offline site](https://github.com/XJTLUmedia/Modernblog/archive/refs/heads/gh-pages.zip)
 
 ModernBlog turns articles, lecture notes and PDFs into quizzes in your browser. Choose **Find in article** after answering to highlight the evidence. No signup or API key is required.
 
@@ -9,6 +9,8 @@ ModernBlog turns articles, lecture notes and PDFs into quizzes in your browser. 
 [![A graded CSS selector question on the left and the matching paragraph highlighted in the article on the right](docs/side-by-side.png)](https://xjtlumedia.github.io/Modernblog/#install)
 
 ## Try it
+
+**Start without uploading anything.** [Open the sample HTTP caching quiz](https://xjtlumedia.github.io/Modernblog/#sample-lesson). Answer one question, intentionally try a wrong answer if you want to see the feedback flow, and choose **Find in article**. Then use the follow-up quiz and **Review schedule**. Already convinced? [Use your own notes](https://xjtlumedia.github.io/Modernblog/#install).
 
 - **Study your own material.** Choose **Open file** for a PDF, Markdown, text, HTML or saved draft. [PDF.js](https://github.com/mozilla/pdf.js) reads selectable text. Image-only pages use [Tesseract](https://github.com/robertknight/tesseract-wasm) locally. The file stays on your device.
 

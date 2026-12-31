@@ -7,7 +7,13 @@ export class ApiClient {
     cookies = {};
     _session = null;
     constructor(config) {
-        this.baseUrl = config.baseUrl.replace(/\/+$/, "");
+        const url = new URL(config.baseUrl);
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+        if (url.username || url.password || url.search || url.hash ||
+            !(url.protocol === "https:" || (loopback && url.protocol === "http:"))) {
+            throw new Error("BLOG_API_URL must be HTTPS (HTTP is allowed only on localhost), without credentials, query, or fragment.");
+        }
+        this.baseUrl = url.href.replace(/\/+$/, "");
         if (config.cookies) {
             this.cookies = { ...config.cookies };
         }
@@ -87,6 +93,8 @@ export class ApiClient {
             }
         }
         const res = await fetch(url.toString(), {
+            redirect: "error",
+            signal: AbortSignal.timeout(30_000),
             method: "GET",
             headers: {
                 Cookie: this.buildCookieHeader(),
@@ -98,6 +106,8 @@ export class ApiClient {
     }
     async post(path, body) {
         const res = await fetch(`${this.baseUrl}${path}`, {
+            redirect: "error",
+            signal: AbortSignal.timeout(30_000),
             method: "POST",
             headers: {
                 Cookie: this.buildCookieHeader(),
@@ -111,6 +121,8 @@ export class ApiClient {
     }
     async put(path, body) {
         const res = await fetch(`${this.baseUrl}${path}`, {
+            redirect: "error",
+            signal: AbortSignal.timeout(30_000),
             method: "PUT",
             headers: {
                 Cookie: this.buildCookieHeader(),
@@ -124,6 +136,8 @@ export class ApiClient {
     }
     async patch(path, body) {
         const res = await fetch(`${this.baseUrl}${path}`, {
+            redirect: "error",
+            signal: AbortSignal.timeout(30_000),
             method: "PATCH",
             headers: {
                 Cookie: this.buildCookieHeader(),
@@ -145,6 +159,8 @@ export class ApiClient {
             }
         }
         const res = await fetch(url.toString(), {
+            redirect: "error",
+            signal: AbortSignal.timeout(30_000),
             method: "DELETE",
             headers: {
                 Cookie: this.buildCookieHeader(),
@@ -155,6 +171,8 @@ export class ApiClient {
         return this.handleResponse(res);
     }
     async handleResponse(res) {
+        if (res.status === 401)
+            this.clearSession();
         const text = await res.text();
         try {
             const json = JSON.parse(text);

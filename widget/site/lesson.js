@@ -38,3 +38,14 @@ document.getElementById('copy-script').onclick = async () => {
     status.textContent = 'Select Copy in your browser to copy the script.'
   }
 }
+
+
+// An imported reading temporarily hides the built-in example. Restore it
+// before following a first-run link so repeat visitors don't hit a dead anchor.
+for (const link of document.querySelectorAll('[data-try-example]')) {
+  link.addEventListener('click', () => {
+    if (document.getElementById('sample-lesson').hidden) {
+      document.getElementById('restore-lesson').click()
+    }
+  })
+}
